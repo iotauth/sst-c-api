@@ -462,7 +462,8 @@ static int receive_add_reader_reply(SST_ctx_t* ctx, char* add_reader,
                 SST_print_error("Auth rejected add-reader request (alert %u).",
                                 data[0]);
             else
-                SST_print_error("Auth rejected add-reader request (empty alert).");
+                SST_print_error(
+                    "Auth rejected add-reader request (empty alert).");
             return -1;
         }
         if (length == 0 ||
