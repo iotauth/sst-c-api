@@ -180,30 +180,81 @@ unsigned char* parse_received_message(unsigned char* received_buf,
 // each, and returns the variable length buffer's size.
 // @param socket socket to read
 // @param buf buffer to save the result of read() function.
-static int read_variable_length_one_byte_each(int socket, unsigned char* buf) {
+// Reads from a socket whose type (SOCK_STREAM/SOCK_DGRAM) is already known.
+// Hot paths (header and variable-length parsing) query the type once and pass
+// it down instead of calling getsockopt(SO_TYPE) on every byte.
+static int read_from_socket_with_type(int socket, int type, unsigned char* buf,
+                                      unsigned int buf_length) {
+    int length_read = 0;
+    if (type == SOCK_STREAM) {  // use tcp
+        length_read = read(socket, buf, buf_length);
+
+        if (length_read < 0) {
+            SST_print_error("Reading from socket %d failed.", socket);
+        } else if (length_read == 0) {
+            SST_print_debug("Connection closed from socket %d.", socket);
+        }
+        return length_read;
+    } else if (type == SOCK_DGRAM) {  // use udp
+        struct sockaddr_in from = {0};
+        socklen_t fromlen = sizeof(from);
+        length_read = (int)recvfrom(socket, buf, buf_length, 0,
+                                    (struct sockaddr*)&from, &fromlen);
+        SST_print_debug("UDP recvfrom on socket %d received %d bytes.", socket,
+                        length_read);
+
+        if (length_read < 0) {
+            SST_print_error("recvfrom() on datagram socket %d failed: %s",
+                            socket, strerror(errno));
+            return -1;
+        } else if (length_read == 0) {
+            // 0-length datagram
+            char ipstr[INET_ADDRSTRLEN] = {0};
+            if (inet_ntop(AF_INET, &from.sin_addr, ipstr, sizeof(ipstr)) !=
+                NULL) {
+                SST_print_debug("UDP recvfrom: 0-byte datagram from %s:%u",
+                                ipstr, ntohs(from.sin_port));
+            }
+        }
+
+        if (connect(socket, (struct sockaddr*)&from, fromlen) < 0) {
+            SST_print_debug("UDP connect() to peer failed on socket %d: %s",
+                            socket, strerror(errno));
+        }
+        return length_read;
+    }
+
+    SST_print_error("Unsupported socket type %d on socket %d.", type, socket);
+    errno = EPROTOTYPE;
+    return -1;
+}
+
+static int read_variable_length_one_byte_each(int socket, int type,
+                                              unsigned char* buf) {
     int length = 1;
-    int received_buf_length = sst_read_from_socket(socket, buf, 1);
+    int received_buf_length = read_from_socket_with_type(socket, type, buf, 1);
     if (received_buf_length < 0) {
         SST_print_error(
             "Socket read error in read_variable_length_one_byte_each().");
         return -1;
     }
     if (buf[0] > 127) {
-        return length + read_variable_length_one_byte_each(socket, buf + 1);
+        return length +
+               read_variable_length_one_byte_each(socket, type, buf + 1);
     } else {
         return length;
     }
 }
 
-static int read_tcp_payload(int socket, unsigned char* message_type,
+static int read_tcp_payload(int socket, int type, unsigned char* message_type,
                             unsigned char* buf, unsigned int buf_length) {
     int received_buf_length;
     int var_length_buf_size_checked = 0;
 
     unsigned char received_buf[MAX_PAYLOAD_BUF_SIZE];
     // Read the first byte.
-    received_buf_length =
-        sst_read_from_socket(socket, received_buf, MESSAGE_TYPE_SIZE);
+    received_buf_length = read_from_socket_with_type(socket, type, received_buf,
+                                                     MESSAGE_TYPE_SIZE);
     if (received_buf_length < 0) {
         SST_print_error(
             "Socket read error in read_header_return_data_buf_pointer().");
@@ -215,7 +266,7 @@ static int read_tcp_payload(int socket, unsigned char* message_type,
     *message_type = received_buf[0];
     // Read one bytes each, until the variable length buffer ends.
     int var_length_buf_size = read_variable_length_one_byte_each(
-        socket, received_buf + MESSAGE_TYPE_SIZE);
+        socket, type, received_buf + MESSAGE_TYPE_SIZE);
     if (var_length_buf_size < 0) {
         SST_print_error("Failed to read_variable_length_one_byte_each().");
         return -1;
@@ -234,8 +285,8 @@ static int read_tcp_payload(int socket, unsigned char* message_type,
     }
     unsigned int total_read = 0;
     while (total_read < ret_length) {
-        int bytes_read = sst_read_from_socket(socket, buf + total_read,
-                                              ret_length - total_read);
+        int bytes_read = read_from_socket_with_type(
+            socket, type, buf + total_read, ret_length - total_read);
         if (bytes_read <= 0) {
             SST_print_error(
                 "Failed to read from socket while reading the payload.");
@@ -252,7 +303,7 @@ static int read_tcp_payload(int socket, unsigned char* message_type,
     return total_read;
 }
 
-static int read_udp_payload(int socket, unsigned char* message_type,
+static int read_udp_payload(int socket, int type, unsigned char* message_type,
                             unsigned char* buf, unsigned int buf_length) {
     int received_buf_length;
     int var_length_buf_size_checked = 0;
@@ -260,8 +311,8 @@ static int read_udp_payload(int socket, unsigned char* message_type,
     unsigned char received_buf[2048];
 
     for (;;) {  // keep reading until we get a non-zero datagram
-        received_buf_length =
-            sst_read_from_socket(socket, received_buf, sizeof(received_buf));
+        received_buf_length = read_from_socket_with_type(
+            socket, type, received_buf, sizeof(received_buf));
         if (received_buf_length < 0) {
             SST_print_error(
                 "UDP recv error in read_header_return_data_buf_pointer().");
@@ -357,9 +408,9 @@ int read_header_return_data_buf_pointer(int socket, unsigned char* message_type,
     }
 
     if (type == SOCK_STREAM)
-        return read_tcp_payload(socket, message_type, buf, buf_length);
+        return read_tcp_payload(socket, type, message_type, buf, buf_length);
     if (type == SOCK_DGRAM)
-        return read_udp_payload(socket, message_type, buf, buf_length);
+        return read_udp_payload(socket, type, message_type, buf, buf_length);
     SST_print_error("Unsupported socket type %d on socket %d.", type, socket);
     errno = EPROTOTYPE;
     return -1;
@@ -552,48 +603,7 @@ int sst_read_from_socket(int socket, unsigned char* buf,
         return -1;
     }
 
-    int length_read = 0;
-    if (type == SOCK_STREAM) {  // use tcp
-        length_read = read(socket, buf, buf_length);
-
-        if (length_read < 0) {
-            SST_print_error("Reading from socket %d failed.", socket);
-        } else if (length_read == 0) {
-            SST_print_debug("Connection closed from socket %d.", socket);
-        }
-        return length_read;
-    } else if (type == SOCK_DGRAM) {  // use udp
-        struct sockaddr_in from = {0};
-        socklen_t fromlen = sizeof(from);
-        length_read = (int)recvfrom(socket, buf, buf_length, 0,
-                                    (struct sockaddr*)&from, &fromlen);
-        SST_print_debug("UDP recvfrom on socket %d received %d bytes.", socket,
-                        length_read);
-
-        if (length_read < 0) {
-            SST_print_error("recvfrom() on datagram socket %d failed: %s",
-                            socket, strerror(errno));
-            return -1;
-        } else if (length_read == 0) {
-            // 0-length datagram
-            char ipstr[INET_ADDRSTRLEN] = {0};
-            if (inet_ntop(AF_INET, &from.sin_addr, ipstr, sizeof(ipstr)) !=
-                NULL) {
-                SST_print_debug("UDP recvfrom: 0-byte datagram from %s:%u",
-                                ipstr, ntohs(from.sin_port));
-            }
-        }
-
-        if (connect(socket, (struct sockaddr*)&from, fromlen) < 0) {
-            SST_print_debug("UDP connect() to peer failed on socket %d: %s",
-                            socket, strerror(saved_errno));
-        }
-        return length_read;
-    }
-
-    SST_print_error("Unsupported socket type %d on socket %d.", type, socket);
-    errno = EPROTOTYPE;
-    return -1;
+    return read_from_socket_with_type(socket, type, buf, buf_length);
 }
 
 static int write_tcp_payload(int socket, const unsigned char* buf,
