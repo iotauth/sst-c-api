@@ -584,7 +584,10 @@ int sst_read_from_socket(int socket, unsigned char* buf,
             }
         }
 
-        connect(socket, (struct sockaddr*)&from, fromlen);
+        if (connect(socket, (struct sockaddr*)&from, fromlen) < 0) {
+            SST_print_debug("UDP connect() to peer failed on socket %d: %s",
+                            socket, strerror(saved_errno));
+        }
         return length_read;
     }
 
