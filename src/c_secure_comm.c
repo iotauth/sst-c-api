@@ -674,7 +674,10 @@ static int receive_session_keys(SST_ctx_t* ctx,
         unsigned char* data = parse_received_message(received, received_length,
                                                      &message_type, &length);
         if (message_type == AUTH_ALERT) {
-            report_auth_alert(data[0]);
+            if (length >= 1)
+                report_auth_alert(data[0]);
+            else
+                SST_print_error("Received empty Auth alert.");
             return -1;
         }
         if (length == 0 ||

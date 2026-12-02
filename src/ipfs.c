@@ -458,8 +458,11 @@ static int receive_add_reader_reply(SST_ctx_t* ctx, char* add_reader,
         unsigned char* data =
             parse_received_message(received, received_length, &type, &length);
         if (type == AUTH_ALERT) {
-            SST_print_error("Auth rejected add-reader request (alert %u).",
-                            data[0]);
+            if (length >= 1)
+                SST_print_error("Auth rejected add-reader request (alert %u).",
+                                data[0]);
+            else
+                SST_print_error("Auth rejected add-reader request (empty alert).");
             return -1;
         }
         if (length == 0 ||
