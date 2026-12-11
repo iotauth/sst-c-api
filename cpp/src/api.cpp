@@ -91,23 +91,35 @@ bool crypto_spec_value(const std::string& spec, const std::string& key,
     return true;
 }
 
-// Sets a session key's modes from Auth's cryptoSpec, as the C API does:
-// "cipher" selects the AES mode (CBC unless CTR or GCM), and "mac" SHA256
-// turns the HMAC on. Without "mac", the config's HmacMode applies.
-void apply_crypto_spec(const std::string& spec, const config_t& config,
-                       session_key_t& key) {
+// Sets a session key's modes from Auth's cryptoSpec, as the C API does. The
+// key always follows Auth: "cipher" names the AES mode (CBC when absent), and
+// "mac" is "SHA256" or "NONE" for no MAC (SHA256 when absent).
+// @throws SST_Exception if the cryptoSpec names an unsupported cipher or MAC.
+void apply_crypto_spec(const std::string& spec, session_key_t& key) {
     std::string value;
     key.enc_mode = AES_128_CBC;
+    key.hmac_mode = MAC_TYPE_SHA256;
+    key.no_hmac = false;
     if (crypto_spec_value(spec, "cipher", value)) {
-        if (value == "AES-128-CTR") key.enc_mode = AES_128_CTR;
-        if (value == "AES-128-GCM") key.enc_mode = AES_128_GCM;
+        if (value == "AES-128-CTR") {
+            key.enc_mode = AES_128_CTR;
+        } else if (value == "AES-128-GCM") {
+            key.enc_mode = AES_128_GCM;
+        } else if (value != "AES-128-CBC" && value != "AES-192-CBC" &&
+                   value != "AES-256-CBC") {
+            throw SST_Exception(
+                "Unsupported cipher in Auth's cryptoSpec: " + value,
+                SST_ErrorCode::Protocol);
+        }
     }
-    if (crypto_spec_value(spec, "mac", value) && value == "SHA256") {
-        key.hmac_mode = MAC_TYPE_SHA256;
-        key.no_hmac = false;
-    } else {
-        key.hmac_mode = config.hmac_mode;
-        key.no_hmac = config.no_hmac;
+    if (crypto_spec_value(spec, "mac", value)) {
+        if (value == "NONE") {
+            key.no_hmac = true;
+        } else if (value != "SHA256") {
+            throw SST_Exception(
+                "Unsupported MAC in Auth's cryptoSpec: " + value,
+                SST_ErrorCode::Protocol);
+        }
     }
 }
 
@@ -383,7 +395,7 @@ SessionKeyList SST_API::request_session_keys_locked(
     // Key modes are not in the serialized SessionKey fields.
     for (int i = 0; i < keys.size(); i++) {
         session_key_t& key = keys.at(static_cast<size_t>(i));
-        apply_crypto_spec(resp.get_crypto_spec(), config_, key);
+        apply_crypto_spec(resp.get_crypto_spec(), key);
         key.perm_dist_key_mode = config_.perm_dist_key_mode;
     }
     return keys;

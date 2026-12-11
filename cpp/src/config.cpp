@@ -94,6 +94,14 @@ perm_dist_key_mode_t parse_perm_dist_key_mode(const std::string& value,
                                     : NO_PERMANENT_DIST_KEY;
 }
 
+// The session key's cipher and MAC come from Auth's cryptoSpec; the old keys
+// are still read so existing configs load, with a warning.
+void warn_unused_key(config_t&, const std::string&, const std::string& key) {
+    LOG_WRN << "Config " << key
+            << " is no longer used: the session key's cipher and MAC come "
+               "from Auth. Remove this line.";
+}
+
 struct ConfigField {
     const char* name;
     const char* alias;
@@ -122,19 +130,12 @@ const std::array<ConfigField, 21> config_fields{
       [](config_t& c, const std::string& value, const std::string& key) {
           c.numkey = parse_int(value, key);
       }},
-     {"sessionKey.encryptionMode", "session_key_enc_mode",
-      [](config_t&, const std::string& value, const std::string&) {
-          // The session key's mode comes from Auth's cryptoSpec instead.
-          LOG_DBG << "Session key encryption mode: " << value << " (ignored)";
-      }},
+     {"sessionKey.encryptionMode", "session_key_enc_mode", warn_unused_key},
      {"distKey.encryptionMode", "dist_key_enc_mode",
       [](config_t& c, const std::string& value, const std::string& key) {
           c.dist_key_enc_mode = parse_enc_mode(value, key);
       }},
-     {"HmacMode", "hmac_mode",
-      [](config_t& c, const std::string& value, const std::string& key) {
-          c.no_hmac = !parse_on_off(value, key);
-      }},
+     {"HmacMode", "hmac_mode", warn_unused_key},
      {"PermanentDistKeyMode", "perm_dist_key_mode",
       [](config_t& c, const std::string& value, const std::string& key) {
           c.perm_dist_key_mode = parse_perm_dist_key_mode(value, key);
@@ -217,8 +218,6 @@ void load_config(config_t& c, const std::string& path) {
     c = config_t{};
     unsigned short purpose_count = 0;
     c.purpose_index = 0;
-    c.hmac_mode = MAC_TYPE_SHA256;
-    c.no_hmac = false;
     c.perm_dist_key_mode = NO_PERMANENT_DIST_KEY;
     c.dist_key_enc_mode = AES_128_CBC;
     copy_config_value(c.network_protocol, sizeof(c.network_protocol), "TCP",

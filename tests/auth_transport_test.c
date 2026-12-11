@@ -29,7 +29,9 @@ enum response_kind {
     ALERT,
     SILENT_HELLO,
     SILENT_REPLY,
-    SHORT_REPLY
+    SHORT_REPLY,
+    // A valid reply whose cryptoSpec the client must reject.
+    BAD_CRYPTO_SPEC
 };
 
 struct auth_fixture {
@@ -162,7 +164,7 @@ static void* serve_auth(void* opaque) {
 // *out_key when out_key is not NULL.
 static void run_exchange(int use_tcp, int add_reader,
                          enum response_kind response, const char* crypto_spec,
-                         bool config_no_hmac, session_key_t* out_key) {
+                         session_key_t* out_key) {
     int before = next_descriptor();
     int listener = socket(AF_INET, use_tcp ? SOCK_STREAM : SOCK_DGRAM, 0);
     CHECK(listener >= 0);
@@ -183,7 +185,6 @@ static void run_exchange(int use_tcp, int add_reader,
     ctx.config.auth_port_num = ntohs(address.sin_port);
     ctx.config.auth_id = 101;
     ctx.config.numkey = 1;
-    ctx.config.no_hmac = config_no_hmac;
     ctx.dist_key.abs_validity = UINT64_MAX;
     ctx.dist_key.cipher_key_size = CIPHER_KEY_SIZE;
     ctx.dist_key.mac_key_size = MAC_KEY_SIZE;
@@ -221,16 +222,15 @@ static void run_exchange(int use_tcp, int add_reader,
 
 static void check_exchange(int use_tcp, int add_reader,
                            enum response_kind response) {
-    run_exchange(use_tcp, add_reader, response, "{}", false, NULL);
+    run_exchange(use_tcp, add_reader, response, "{}", NULL);
 }
 
-// The session key's cipher and MAC come from Auth's cryptoSpec; without a
-// "mac" there, the config's HmacMode applies.
-static void check_crypto_spec(const char* crypto_spec, bool config_no_hmac,
+// The session key's cipher and MAC always come from Auth's cryptoSpec.
+static void check_crypto_spec(const char* crypto_spec,
                               AES_encryption_mode_t enc_mode, bool no_hmac) {
     session_key_t key;
     memset(&key, 0, sizeof(key));
-    run_exchange(1, 0, VALID_KEYS, crypto_spec, config_no_hmac, &key);
+    run_exchange(1, 0, VALID_KEYS, crypto_spec, &key);
     CHECK(key.enc_mode == enc_mode && key.no_hmac == no_hmac);
 }
 
@@ -275,10 +275,14 @@ int main(void) {
         check_exchange(0, add_reader, SILENT_HELLO);
         check_exchange(0, add_reader, SILENT_REPLY);
     }
-    check_crypto_spec("{\"cipher\":\"AES-128-CTR\",\"mac\":\"SHA256\"}", true,
+    check_crypto_spec("{\"cipher\":\"AES-128-CTR\",\"mac\":\"SHA256\"}",
                       AES_128_CTR, false);
-    check_crypto_spec("{\"cipher\":\"AES-128-GCM\"}", true, AES_128_GCM, true);
-    check_crypto_spec("{}", false, AES_128_CBC, false);
+    check_crypto_spec("{\"cipher\":\"AES-128-GCM\",\"mac\":\"NONE\"}",
+                      AES_128_GCM, true);
+    check_crypto_spec("{\"cipher\":\"AES-128-GCM\"}", AES_128_GCM, false);
+    check_crypto_spec("{}", AES_128_CBC, false);
+    run_exchange(1, 0, BAD_CRYPTO_SPEC, "{\"mac\":\"MD5\"}", NULL);
+    run_exchange(1, 0, BAD_CRYPTO_SPEC, "{\"cipher\":\"DES\"}", NULL);
     check_deadline_with_empty_datagrams();
     puts("TCP and UDP Auth transport regression tests passed.");
     return 0;

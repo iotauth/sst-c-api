@@ -32,7 +32,7 @@ typedef enum {
 } AES_encryption_mode_t;
 
 // MAC algorithm of a key. Whether a MAC is attached at all is the separate
-// no_hmac flag of session_key_t and config_t.
+// no_hmac flag of session_key_t.
 typedef enum {
     MAC_TYPE_SHA256,
 } hmac_mode_t;
@@ -52,7 +52,7 @@ typedef struct {
     unsigned int cipher_key_size;
     AES_encryption_mode_t enc_mode;
     hmac_mode_t hmac_mode;
-    bool no_hmac;  // From Auth's cryptoSpec "mac", else the config.
+    bool no_hmac;  // From Auth's cryptoSpec: "mac":"NONE".
     perm_dist_key_mode_t perm_dist_key_mode;
 } session_key_t;
 
@@ -72,8 +72,6 @@ typedef struct {
     char purpose[2][MAX_PURPOSE_LENGTH + 1];
     int numkey;
     AES_encryption_mode_t dist_key_enc_mode;
-    hmac_mode_t hmac_mode;
-    bool no_hmac;  // HmacMode=off; used when Auth's cryptoSpec has no "mac".
     perm_dist_key_mode_t perm_dist_key_mode;
     int auth_id;
     char auth_pubkey_path[MAX_PATH_LEN];
