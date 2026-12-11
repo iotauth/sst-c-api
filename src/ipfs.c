@@ -3,6 +3,7 @@
 #include <sys/time.h>
 #include <unistd.h>
 
+#include "auth_transport.h"
 #include "c_common.h"
 #include "c_crypto.h"
 #include "c_secure_comm.h"
@@ -109,37 +110,62 @@ int execute_command_and_save_result(char* file_name, unsigned char* hash_value,
     return cid_len;
 }
 
+// Shared by encryption and decryption so all read failures close the stream.
+static unsigned char* read_file_contents(const char* path, int64_t* size) {
+    FILE* fin = fopen(path, "r");
+    if (fin == NULL) return NULL;
+    int64_t bufsize = file_size_return(fin);
+    if (bufsize < 0) {
+        SST_print_error("Failed file_size_return()");
+        fclose(fin);
+        return NULL;
+    }
+    unsigned char* file_buf = NULL;
+    file_buf = malloc(sizeof(char) * (bufsize + 1));
+    if (file_buf == NULL) {
+        fclose(fin);
+        return NULL;
+    }
+    if (get_file_content(fin, file_buf, bufsize) < 0) {
+        SST_print_error("Failed get_file_content()");
+        free(file_buf);
+        fclose(fin);
+        return NULL;
+    }
+    fclose(fin);
+    *size = bufsize;
+    return file_buf;
+}
+
 int file_encrypt_upload(session_key_t* s_key, SST_ctx_t* ctx,
                         char* my_file_path, unsigned char* hash_value,
                         estimate_time_t* estimate_time) {
     struct timeval encrypt_start, encrypt_end;
     gettimeofday(&encrypt_start, NULL);
-    FILE* fin = fopen(my_file_path, "r");
-    int64_t bufsize = file_size_return(fin);
-    if (bufsize < 0) {
-        SST_print_error("Failed file_size_return()");
-    }
-    unsigned char* file_buf = NULL;
-    file_buf = malloc(sizeof(char) * (bufsize + 1));
-    if (get_file_content(fin, file_buf, bufsize) < 0) {
-        SST_print_error("Failed get_file_content()");
-        free(file_buf);
-        return -1;
-    }
-    fclose(fin);
+    int64_t bufsize;
+    unsigned char* file_buf = read_file_contents(my_file_path, &bufsize);
+    if (file_buf == NULL) return -1;
 
     unsigned char iv[AES_128_CBC_IV_SIZE];
     int provider_len = sizeof(ctx->config.name);
     unsigned int encrypted_length =
         (((bufsize) / AES_128_CBC_IV_SIZE) + 1) * AES_128_CBC_IV_SIZE;
     unsigned char* encrypted = (unsigned char*)malloc(encrypted_length);
+    if (encrypted == NULL) {
+        free(file_buf);
+        return -1;
+    }
     if (generate_nonce(AES_128_CBC_IV_SIZE, iv) < 0) {
         SST_print_error("Failed generate_nonce().");
+        free(file_buf);
+        free(encrypted);
         return -1;
     }
     if (encrypt_AES(file_buf, bufsize, s_key->cipher_key, iv, s_key->enc_mode,
                     encrypted, &encrypted_length) < 0) {
         SST_print_error("Encryption failed!");
+        free(file_buf);
+        free(encrypted);
         return -1;
     }
     free(file_buf);
@@ -151,8 +177,17 @@ int file_encrypt_upload(session_key_t* s_key, SST_ctx_t* ctx,
 
     // File descriptor for the encrypted file.
     FILE* fenc = fopen(file_name_buffer, "w");
+    if (fenc == NULL) {
+        free(encrypted);
+        return -1;
+    }
     unsigned char* enc_save = (unsigned char*)malloc(
         encrypted_length + 1 + AES_128_CBC_IV_SIZE + 1 + provider_len);
+    if (enc_save == NULL) {
+        free(encrypted);
+        fclose(fenc);
+        return -1;
+    }
     enc_save[0] = provider_len;
     memcpy(enc_save + 1, ctx->config.name, provider_len);
     enc_save[provider_len + 1] = AES_128_CBC_IV_SIZE;
@@ -179,23 +214,16 @@ int file_encrypt_upload(session_key_t* s_key, SST_ctx_t* ctx,
 }
 
 int file_decrypt_save(session_key_t s_key, char* file_name) {
-    FILE* fin = fopen(file_name, "r");
-    int64_t bufsize = file_size_return(fin);
-    if (bufsize < 0) {
-        SST_print_error("Failed file_size_return()");
-    }
-    unsigned char* file_buf = NULL;
-    file_buf = malloc(sizeof(char) * (bufsize + 1));
-    if (get_file_content(fin, file_buf, bufsize) < 0) {
-        SST_print_error("Failed get_file_content()");
+    int64_t bufsize;
+    unsigned char* file_buf = read_file_contents(file_name, &bufsize);
+    if (file_buf == NULL) return -1;
+
+    if (bufsize < 2 + AES_128_CBC_IV_SIZE ||
+        file_buf[0] > bufsize - 2 - AES_128_CBC_IV_SIZE) {
         free(file_buf);
         return -1;
     }
-    fclose(fin);
-
     unsigned int owner_name_len = file_buf[0];
-    unsigned char owner_name[owner_name_len];
-    memcpy(owner_name, file_buf + 1, owner_name_len);
     unsigned char iv[AES_128_CBC_IV_SIZE];
     memcpy(iv, file_buf + 1 + owner_name_len + 1, AES_128_CBC_IV_SIZE);
 
@@ -204,10 +232,16 @@ int file_decrypt_save(session_key_t s_key, char* file_name) {
     unsigned int ret_length = (enc_length + AES_128_CBC_IV_SIZE) /
                               AES_128_CBC_IV_SIZE * AES_128_CBC_IV_SIZE;
     unsigned char* ret = (unsigned char*)malloc(ret_length);
+    if (ret == NULL) {
+        free(file_buf);
+        return -1;
+    }
     if (decrypt_AES(file_buf + 1 + AES_128_CBC_IV_SIZE + 1 + owner_name_len,
                     enc_length, s_key.cipher_key, iv, s_key.enc_mode, ret,
                     &ret_length) < 0) {
         SST_print_error("Error while decrypting.");
+        free(ret);
+        free(file_buf);
         return -1;
     }
     free(file_buf);
@@ -216,6 +250,10 @@ int file_decrypt_save(session_key_t s_key, char* file_name) {
     file_duplication_check(RESULT_FILE_NAME, TXT_FILE_EXTENSION,
                            &result_file_name[0]);
     FILE* fout = fopen(result_file_name, "w");
+    if (fout == NULL) {
+        free(ret);
+        return -1;
+    }
     fwrite(ret, 1, ret_length, fout);
     free(ret);
     fclose(fout);
@@ -228,9 +266,12 @@ int upload_to_file_system_manager(session_key_t* s_key, SST_ctx_t* ctx,
                                   unsigned char* hash_value,
                                   int hash_value_len) {
     int sock;
+    bool use_tcp =
+        get_network_protocol_type((const char*)ctx->config.network_protocol);
+
     if (connect_as_client((const char*)ctx->config.file_system_manager_ip_addr,
-                          ctx->config.file_system_manager_port_num,
-                          &sock) < 0) {
+                          ctx->config.file_system_manager_port_num, &sock,
+                          use_tcp) < 0) {
         SST_print_error("Failed connect_as_client().");
         return -1;
     }
@@ -299,9 +340,12 @@ int receive_data_and_download_file(unsigned char* skey_id_in_str,
     int sock;
     struct timeval filemanager_start, filemanager_end;
     gettimeofday(&filemanager_start, NULL);
+    bool use_tcp =
+        get_network_protocol_type((const char*)ctx->config.network_protocol);
+
     if (connect_as_client((const char*)ctx->config.file_system_manager_ip_addr,
-                          ctx->config.file_system_manager_port_num,
-                          &sock) < 0) {
+                          ctx->config.file_system_manager_port_num, &sock,
+                          use_tcp) < 0) {
         SST_print_error("Failed connect_as_client().");
         return -1;
     }
@@ -370,96 +414,84 @@ void download_file(unsigned char* received_buf, unsigned char* skey_id_in_str,
     SST_print_log("Success for downloading %s.", file_name);
 }
 
-int send_add_reader_req_via_TCP(SST_ctx_t* ctx, char* add_reader) {
-    int sock;
-    if (connect_as_client((const char*)ctx->config.auth_ip_addr,
-                          ctx->config.auth_port_num, &sock) < 0) {
-        SST_print_error("Failed connect_as_client().");
+static int check_add_reader_reply(SST_ctx_t* ctx, unsigned char type,
+                                  unsigned char* data, unsigned int length,
+                                  const unsigned char* nonce) {
+    if (type == ADD_READER_RESP_WITH_DIST_KEY) {
+        if (length <= RSA_KEY_SIZE * 2 ||
+            save_distribution_key(data, ctx, RSA_KEY_SIZE) < 0)
+            return -1;
+        data += RSA_KEY_SIZE * 2;
+        length -= RSA_KEY_SIZE * 2;
+    } else if (type != ADD_READER_RESP) {
+        SST_print_error("Unexpected add-reader response type: %u", type);
         return -1;
     }
-    unsigned char entity_nonce[NONCE_SIZE];
+    unsigned char* decrypted = NULL;
+    unsigned int decrypted_length;
+    if (symmetric_decrypt_authenticate(
+            data, length, ctx->dist_key.mac_key, ctx->dist_key.mac_key_size,
+            ctx->dist_key.cipher_key, ctx->dist_key.cipher_key_size,
+            AES_128_CBC_IV_SIZE, ctx->dist_key.enc_mode, ctx->config.no_hmac,
+            &decrypted, &decrypted_length) < 0)
+        return -1;
+    int result = decrypted_length == NONCE_SIZE &&
+                         memcmp(decrypted, nonce, NONCE_SIZE) == 0
+                     ? 0
+                     : -1;
+    free(decrypted);
+    if (result < 0) SST_print_error("Auth nonce NOT verified.");
+    return result;
+}
+
+static int receive_add_reader_reply(SST_ctx_t* ctx, char* add_reader,
+                                    const sst_auth_connection_t* connection) {
+    unsigned char nonce[NONCE_SIZE];
+    bool hello_received = false;
     for (;;) {
-        unsigned char received_buf[MAX_AUTH_COMM_LENGTH];
-        int received_buf_length =
-            sst_read_from_socket(sock, received_buf, sizeof(received_buf));
-        if (received_buf_length <= 0) {
-            SST_print_error("Socket read error in sst_read_from_socket().");
+        unsigned char received[MAX_AUTH_COMM_LENGTH];
+        int received_length =
+            sst_auth_read(connection, received, sizeof(received));
+        if (received_length < 2) return -1;
+        unsigned char type;
+        unsigned int length = 0;
+        unsigned char* data =
+            parse_received_message(received, received_length, &type, &length);
+        if (type == AUTH_ALERT) {
+            if (length >= 1)
+                SST_print_error("Auth rejected add-reader request (alert %u).",
+                                data[0]);
+            else
+                SST_print_error(
+                    "Auth rejected add-reader request (empty alert).");
             return -1;
         }
-        unsigned char message_type;
-        unsigned int data_buf_length;
-        unsigned char* data_buf = parse_received_message(
-            received_buf, received_buf_length, &message_type, &data_buf_length);
-        if (message_type == AUTH_HELLO) {
-            if (handle_AUTH_HELLO(data_buf, ctx, entity_nonce, sock, 0,
-                                  add_reader, 0) < 0) {
-                SST_print_error("AUTH_HELLO handling failed.");
+        if (length == 0 ||
+            length > (unsigned int)(received + received_length - data))
+            return -1;
+        if (!hello_received) {
+            if (type != AUTH_HELLO || length < AUTH_ID_LEN + NONCE_SIZE ||
+                handle_AUTH_HELLO(data, ctx, nonce, connection->sock, 0,
+                                  add_reader, 0) < 0)
                 return -1;
-            }
-        } else if (message_type == ADD_READER_RESP_WITH_DIST_KEY) {
-            size_t key_size = RSA_KEY_SIZE;
-            unsigned int encrypted_entity_nonce_length =
-                data_buf_length - (key_size * 2);
-            unsigned char encrypted_entity_nonce[encrypted_entity_nonce_length];
-            memcpy(encrypted_entity_nonce, data_buf + key_size * 2,
-                   encrypted_entity_nonce_length);
-            if (save_distribution_key(data_buf, ctx, key_size) < 0) {
-                SST_print_error("Failed save_distribution_key().");
-                return -1;
-            }
-            unsigned int decrypted_entity_nonce_length;
-            unsigned char* decrypted_entity_nonce = NULL;
-            if (symmetric_decrypt_authenticate(
-                    encrypted_entity_nonce, encrypted_entity_nonce_length,
-                    ctx->dist_key.mac_key, ctx->dist_key.mac_key_size,
-                    ctx->dist_key.cipher_key, ctx->dist_key.cipher_key_size,
-                    AES_128_CBC_IV_SIZE, ctx->config.dist_key_enc_mode,
-                    ctx->config.no_hmac, &decrypted_entity_nonce,
-                    &decrypted_entity_nonce_length) < 0) {
-                SST_print_error(
-                    "Error during decryption after receiving "
-                    "ADD_READER_RESP_WITH_DIST_KEY.");
-                return -1;
-            }
-            if (strncmp((const char*)decrypted_entity_nonce,
-                        (const char*)entity_nonce,
-                        NONCE_SIZE) != 0) {  // compare generated entity's nonce
-                                             // & received entity's nonce.
-                SST_print_error("Auth nonce NOT verified");
-                return -1;
-            } else {
-                SST_print_debug("Auth nonce verified!");
-            }
-            SST_print_log("Add a file reader to the database.");
-            close(sock);
-            break;
-        } else if (message_type == ADD_READER_RESP) {
-            unsigned int decrypted_entity_nonce_length;
-            unsigned char* decrypted_entity_nonce = NULL;
-            if (symmetric_decrypt_authenticate(
-                    data_buf, data_buf_length, ctx->dist_key.mac_key,
-                    ctx->dist_key.mac_key_size, ctx->dist_key.cipher_key,
-                    ctx->dist_key.cipher_key_size, AES_128_CBC_IV_SIZE,
-                    AES_128_CBC, ctx->config.no_hmac, &decrypted_entity_nonce,
-                    &decrypted_entity_nonce_length) < 0) {
-                SST_print_error(
-                    "Error during decryption after receiving "
-                    "ADD_READER_RESP.");
-                return -1;
-            }
-            if (strncmp((const char*)decrypted_entity_nonce,
-                        (const char*)entity_nonce,
-                        NONCE_SIZE) != 0) {  // compare generated entity's nonce
-                                             // & received entity's nonce.
-                SST_print_error("Auth nonce NOT verified");
-                return -1;
-            } else {
-                SST_print_debug("Auth nonce verified!");
-            }
-            SST_print_log("Add a file reader to the database.");
-            close(sock);
-            break;
+            hello_received = true;
+            continue;
         }
+        return check_add_reader_reply(ctx, type, data, length, nonce);
     }
-    return 0;
+}
+
+int send_add_reader_req_via_TCP(SST_ctx_t* ctx, char* add_reader) {
+    // Keep the historical API name; the configured transport may be TCP or UDP.
+    sst_auth_connection_t connection;
+    if (sst_auth_open(&connection, ctx->config.auth_ip_addr,
+                      ctx->config.auth_port_num, ctx->config.network_protocol,
+                      SST_AUTH_TIMEOUT_MS) < 0) {
+        SST_print_error("Failed to start Auth add-reader request.");
+        return -1;
+    }
+    int result = receive_add_reader_reply(ctx, add_reader, &connection);
+    close(connection.sock);
+    if (result == 0) SST_print_log("Add a file reader to the database.");
+    return result;
 }

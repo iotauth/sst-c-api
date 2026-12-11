@@ -305,7 +305,7 @@ int main(int argc, char* argv[]) {
         resolve_wifi_peer_address(&s_key_list->s_key[0], ctx, opts.wifi_peer,
                                   wifi_host, sizeof(wifi_host), &wifi_port);
         int sock;
-        if (connect_as_client(wifi_host, wifi_port, &sock) < 0) {
+        if (connect_as_client(wifi_host, wifi_port, &sock, true) < 0) {
             SST_print_error_exit("Failed to connect to %s:%d over Wi-Fi.",
                                  wifi_host, wifi_port);
         }
