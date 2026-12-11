@@ -50,7 +50,6 @@ static void test_config_cleanup(const char* path) {
         "auth.port.number=-1\n",
         "entity.server.port.number=65536\n",
         "fileSystemManager.port.number=-1\n",
-        "HmacMode=invalid\n",
         "PermanentDistKeyMode=invalid\n",
         "distKey.encryptionMode=invalid\n",
         "distKey.cipherkey.path=cipher.key\n",
@@ -88,7 +87,6 @@ static void test_config_cleanup(const char* path) {
     CHECK(config.auth_port_num == 21900 &&
           config.entity_server_port_num == 21100);
     CHECK(config.file_system_manager_port_num == 22100);
-    CHECK(config.no_hmac);
     CHECK(config.perm_dist_key_mode == USE_PERMANENT_DIST_KEY);
     CHECK(config.dist_key_enc_mode == AES_128_CTR);
     CHECK(strcmp(config.dist_cipher_key_path, "cipher.key") == 0);

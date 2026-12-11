@@ -351,8 +351,9 @@ void test_auth_exchanges() {
     auth.join();
 }
 
-// Session key modes follow Auth's cryptoSpec, as in the C API: "mac" turns
-// the HMAC on even with HmacMode=off, and without "mac" the config applies.
+// Session key modes follow Auth's cryptoSpec only, as in the C API: "mac"
+// "NONE" turns the HMAC off, a missing "mac" means SHA256, and an unknown
+// cipher or MAC rejects the key. The old config keys are ignored.
 void test_crypto_spec_sets_key_modes() {
     Credentials credentials;
     sst::ServerSocket listener(sst::SST_SOCK_INET, "127.0.0.1", 0);
@@ -362,14 +363,21 @@ void test_crypto_spec_sets_key_modes() {
     CHECK(::getsockname(listener.get_fd(),
                         reinterpret_cast<sockaddr*>(&address), &length) == 0);
     const std::string config = credentials.config(ntohs(address.sin_port));
-    std::ofstream(config, std::ios::app) << "HmacMode=off\n";
+    std::ofstream(config, std::ios::app)
+        << "HmacMode=off\nsessionKey.encryptionMode=AES-128-GCM\n";
     std::thread auth([&listener, &credentials] {
         serve_exchange(listener.get_fd(), credentials,
                        Exchange{20, "default", 42, 1, false, false,
                                 R"({"cipher":"AES-128-CTR","mac":"SHA256"})"});
         serve_exchange(listener.get_fd(), credentials,
                        Exchange{22, "default", 43, 1, false, false,
+                                R"({"cipher":"AES-128-GCM","mac":"NONE"})"});
+        serve_exchange(listener.get_fd(), credentials,
+                       Exchange{22, "default", 44, 1, false, false,
                                 R"({"cipher":"AES-128-GCM"})"});
+        serve_exchange(listener.get_fd(), credentials,
+                       Exchange{22, "default", 45, 1, false, false,
+                                R"({"cipher":"AES-128-CBC","mac":"MD5"})"});
     });
     sst::SST_API api(config);
     sst::SessionKeyList first = api.get_session_key();
@@ -378,6 +386,11 @@ void test_crypto_spec_sets_key_modes() {
     sst::SessionKeyList second = api.get_session_key();
     CHECK(second.size() == 1);
     CHECK(second.at(0).enc_mode == sst::AES_128_GCM && second.at(0).no_hmac);
+    sst::SessionKeyList third = api.get_session_key();
+    CHECK(third.size() == 1);
+    CHECK(third.at(0).enc_mode == sst::AES_128_GCM && !third.at(0).no_hmac);
+    expect_error(sst::SST_ErrorCode::Protocol,
+                 [&api] { api.get_session_key(); });
     auth.join();
 }
 

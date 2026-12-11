@@ -184,67 +184,61 @@ static void parse_distribution_key(distribution_key_t* parsed_distribution_key,
     memcpy(parsed_distribution_key->mac_key, buf + cur_index, mac_key_size);
 }
 
-// Set the session key's encryption mode, hmac_mode, and physical presence
-// challenge (verification plan) to the SST_ctx's modes or from cryptoSpec if
-// available.
+// Sets the session key's encryption mode and MAC from Auth's cryptoSpec. The
+// key always follows Auth: "cipher" names the mode (CBC when absent), and
+// "mac" is "SHA256" or "NONE" for no MAC (SHA256 when absent). Also copies the
+// physical presence challenge (verification plan), if any.
 // @param crypto_spec The cryptoSpec JSON string to parse.
-// @param ctx The SST_ctx_t to get the config.
 // @param s_key The target session key to set the modes.
-// @return 0 on success, -1 if the cryptoSpec carries a challenge that is
-// malformed or does not fit in s_key->challenge.
+// @return 0 on success, -1 if the cryptoSpec names an unsupported cipher or
+// MAC, or carries a challenge that is malformed or does not fit in
+// s_key->challenge.
 static int update_enc_mode_and_hmac_mode_to_session_key(
-    unsigned char* crypto_spec, SST_ctx_t* ctx, session_key_t* s_key) {
-    if (crypto_spec != NULL) {
-        char cipher_val[64] = {0};
-        char mac_val[64] = {0};
-
-        if (parse_json_string_value((const char*)crypto_spec, "cipher",
-                                    cipher_val, sizeof(cipher_val)) == 0) {
-            if (strcmp(cipher_val, "AES-128-CBC") == 0 ||
-                strcmp(cipher_val, "AES-192-CBC") == 0 ||
-                strcmp(cipher_val, "AES-256-CBC") == 0) {
-                s_key->enc_mode = AES_128_CBC;
-            } else if (strcmp(cipher_val, "AES-128-CTR") == 0) {
-                s_key->enc_mode = AES_128_CTR;
-            } else if (strcmp(cipher_val, "AES-128-GCM") == 0) {
-                s_key->enc_mode = AES_128_GCM;
-            } else {
-                s_key->enc_mode = AES_128_CBC;
-            }
-        } else {
+    unsigned char* crypto_spec, session_key_t* s_key) {
+    s_key->enc_mode = AES_128_CBC;
+    s_key->hmac_mode = MAC_TYPE_SHA256;
+    s_key->no_hmac = false;
+    s_key->challenge[0] = '\0';
+    if (crypto_spec == NULL) {
+        return 0;
+    }
+    char cipher_val[64] = {0};
+    char mac_val[64] = {0};
+    if (parse_json_string_value((const char*)crypto_spec, "cipher", cipher_val,
+                                sizeof(cipher_val)) == 0) {
+        if (strcmp(cipher_val, "AES-128-CBC") == 0 ||
+            strcmp(cipher_val, "AES-192-CBC") == 0 ||
+            strcmp(cipher_val, "AES-256-CBC") == 0) {
             s_key->enc_mode = AES_128_CBC;
-        }
-
-        if (parse_json_string_value((const char*)crypto_spec, "mac", mac_val,
-                                    sizeof(mac_val)) == 0) {
-            if (strcmp(mac_val, "SHA256") == 0) {
-                s_key->hmac_mode = MAC_TYPE_SHA256;
-                s_key->no_hmac = false;
-            } else {
-                s_key->hmac_mode = ctx->config.hmac_mode;
-                s_key->no_hmac = ctx->config.no_hmac;
-            }
+        } else if (strcmp(cipher_val, "AES-128-CTR") == 0) {
+            s_key->enc_mode = AES_128_CTR;
+        } else if (strcmp(cipher_val, "AES-128-GCM") == 0) {
+            s_key->enc_mode = AES_128_GCM;
         } else {
-            s_key->hmac_mode = ctx->config.hmac_mode;
-            s_key->no_hmac = ctx->config.no_hmac;
-        }
-
-        s_key->challenge[0] = '\0';
-        // A challenge that is present but unreadable must not be dropped:
-        // an empty challenge means "no required checks" to the action gate.
-        if (strstr((const char*)crypto_spec, "\"challenge\"") != NULL &&
-            parse_json_string_value((const char*)crypto_spec, "challenge",
-                                    s_key->challenge,
-                                    sizeof(s_key->challenge)) != 0) {
-            SST_print_error(
-                "Malformed or oversized verification plan in cryptoSpec.");
+            SST_print_error("Unsupported cipher in Auth's cryptoSpec: %s.",
+                            cipher_val);
             return -1;
         }
-    } else {
-        s_key->enc_mode = AES_128_CBC;
-        s_key->hmac_mode = ctx->config.hmac_mode;
-        s_key->no_hmac = ctx->config.no_hmac;
-        s_key->challenge[0] = '\0';
+    }
+    if (parse_json_string_value((const char*)crypto_spec, "mac", mac_val,
+                                sizeof(mac_val)) == 0) {
+        if (strcmp(mac_val, "NONE") == 0) {
+            s_key->no_hmac = true;
+        } else if (strcmp(mac_val, "SHA256") != 0) {
+            SST_print_error("Unsupported MAC in Auth's cryptoSpec: %s.",
+                            mac_val);
+            return -1;
+        }
+    }
+    // A challenge that is present but unreadable must not be dropped: an
+    // empty challenge means "no required checks" to the action gate.
+    if (strstr((const char*)crypto_spec, "\"challenge\"") != NULL &&
+        parse_json_string_value((const char*)crypto_spec, "challenge",
+                                s_key->challenge,
+                                sizeof(s_key->challenge)) != 0) {
+        SST_print_error(
+            "Malformed or oversized verification plan in cryptoSpec.");
+        return -1;
     }
     return 0;
 }
@@ -343,7 +337,7 @@ static int parse_session_key_response(SST_ctx_t* ctx, unsigned char* buf,
         buf = buf + buf_idx;
         buf_idx = parse_session_key(&session_key_list->s_key[i], buf);
         if (update_enc_mode_and_hmac_mode_to_session_key(
-                ret, ctx, &session_key_list->s_key[i]) < 0) {
+                ret, &session_key_list->s_key[i]) < 0) {
             free(ret);
             return -1;
         }
