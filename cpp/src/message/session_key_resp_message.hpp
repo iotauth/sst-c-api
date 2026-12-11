@@ -40,8 +40,9 @@ class SessionKeyRespMessage : public EntityRespMessage {
     const std::string& get_crypto_spec() const { return crypto_spec_; }
 
     /**
-     * @brief Valid after decrypt_and_parse(). The keys' enc_mode, hmac_mode
-     * and perm_dist_key_mode are not on the wire; the caller sets them.
+     * @brief Valid after decrypt_and_parse(). The keys' enc_mode, hmac_mode,
+     * no_hmac and perm_dist_key_mode are not in the key records; the caller
+     * sets them (the first three from get_crypto_spec()).
      */
     const SessionKeyList& get_session_keys() const { return session_keys_; }
 

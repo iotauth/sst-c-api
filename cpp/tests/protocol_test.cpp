@@ -81,7 +81,7 @@ Bytes encrypt(const sst::distribution_key_t& key, const Bytes& plain) {
     CHECK(sst::internal::symmetric_encrypt_authenticate(
               plain.data(), plain.size(),
               {key.mac_key, key.mac_key_size, key.cipher_key,
-               key.cipher_key_size, key.enc_mode, sst::USE_HMAC},
+               key.cipher_key_size, key.enc_mode, /*no_hmac=*/false},
               encrypted) == 0);
     return encrypted;
 }
@@ -91,7 +91,7 @@ Bytes decrypt(const sst::distribution_key_t& key, const Bytes& encrypted) {
     CHECK(sst::internal::symmetric_decrypt_authenticate(
               encrypted.data(), encrypted.size(),
               {key.mac_key, key.mac_key_size, key.cipher_key,
-               key.cipher_key_size, key.enc_mode, sst::USE_HMAC},
+               key.cipher_key_size, key.enc_mode, /*no_hmac=*/false},
               plain) == 0);
     return plain;
 }
@@ -203,6 +203,7 @@ struct Exchange {
     unsigned int key_count = 1;
     bool wrong_nonce = false;
     bool alert = false;
+    std::string crypto_spec = R"({"cipher":"AES-128-CBC"})";
 };
 
 void serve_exchange(int listener, const Credentials& credentials,
@@ -261,7 +262,7 @@ void serve_exchange(int listener, const Credentials& credentials,
         response[0] = std::to_integer<unsigned char>(
             static_cast<std::byte>(response[0]) ^ std::byte{0xff});
     if (key_request) {
-        string(response, R"({"cipher":"AES-128-CBC"})");
+        string(response, expected.crypto_spec);
         number(response, expected.key_count, 4);
         for (unsigned int i = 0; i < expected.key_count; ++i) {
             number(response, expected.key_id + i, 8);
@@ -350,6 +351,36 @@ void test_auth_exchanges() {
     auth.join();
 }
 
+// Session key modes follow Auth's cryptoSpec, as in the C API: "mac" turns
+// the HMAC on even with HmacMode=off, and without "mac" the config applies.
+void test_crypto_spec_sets_key_modes() {
+    Credentials credentials;
+    sst::ServerSocket listener(sst::SST_SOCK_INET, "127.0.0.1", 0);
+    CHECK(listener.get_fd() >= 0);
+    sockaddr_in address{};
+    socklen_t length = sizeof(address);
+    CHECK(::getsockname(listener.get_fd(),
+                        reinterpret_cast<sockaddr*>(&address), &length) == 0);
+    const std::string config = credentials.config(ntohs(address.sin_port));
+    std::ofstream(config, std::ios::app) << "HmacMode=off\n";
+    std::thread auth([&listener, &credentials] {
+        serve_exchange(listener.get_fd(), credentials,
+                       Exchange{20, "default", 42, 1, false, false,
+                                R"({"cipher":"AES-128-CTR","mac":"SHA256"})"});
+        serve_exchange(listener.get_fd(), credentials,
+                       Exchange{22, "default", 43, 1, false, false,
+                                R"({"cipher":"AES-128-GCM"})"});
+    });
+    sst::SST_API api(config);
+    sst::SessionKeyList first = api.get_session_key();
+    CHECK(first.size() == 1);
+    CHECK(first.at(0).enc_mode == sst::AES_128_CTR && !first.at(0).no_hmac);
+    sst::SessionKeyList second = api.get_session_key();
+    CHECK(second.size() == 1);
+    CHECK(second.at(0).enc_mode == sst::AES_128_GCM && second.at(0).no_hmac);
+    auth.join();
+}
+
 void test_handshake_msg_type_and_flags() {
     sst::session_key_t key{};
     key.key_id[7] = 42;
@@ -358,7 +389,8 @@ void test_handshake_msg_type_and_flags() {
     key.cipher_key_size = 16;
     key.mac_key_size = 32;
     key.enc_mode = sst::AES_128_CBC;
-    key.hmac_mode = sst::USE_HMAC;
+    key.hmac_mode = sst::MAC_TYPE_SHA256;
+    key.no_hmac = false;
     sst::distribution_key_t crypto{};
     crypto.cipher_key_size = key.cipher_key_size;
     crypto.mac_key_size = key.mac_key_size;
@@ -411,7 +443,8 @@ void test_empty_handshake_frames() {
     key.cipher_key_size = 16;
     key.mac_key_size = 32;
     key.enc_mode = sst::AES_128_CBC;
-    key.hmac_mode = sst::USE_HMAC;
+    key.hmac_mode = sst::MAC_TYPE_SHA256;
+    key.no_hmac = false;
     sst::distribution_key_t crypto{};
     crypto.cipher_key_size = key.cipher_key_size;
     crypto.mac_key_size = key.mac_key_size;
@@ -459,7 +492,8 @@ void test_handshake_body_validation() {
     key.cipher_key_size = 16;
     key.mac_key_size = 32;
     key.enc_mode = sst::AES_128_CBC;
-    key.hmac_mode = sst::USE_HMAC;
+    key.hmac_mode = sst::MAC_TYPE_SHA256;
+    key.no_hmac = false;
     sst::distribution_key_t crypto{};
     crypto.cipher_key_size = key.cipher_key_size;
     crypto.mac_key_size = key.mac_key_size;
@@ -571,6 +605,7 @@ void test_handshake_body_validation() {
 int main() {
     test_private_credential_directories();
     test_auth_exchanges();
+    test_crypto_spec_sets_key_modes();
     test_handshake_msg_type_and_flags();
     test_empty_handshake_frames();
     test_handshake_body_validation();

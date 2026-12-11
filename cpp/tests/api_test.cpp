@@ -126,7 +126,8 @@ session_key_t make_session_key(uint64_t id, uint64_t abs_validity_ms) {
     sst::Crypto::generate_nonce(sst::MAC_KEY_SIZE, key.mac_key);
     sst::Crypto::generate_nonce(sst::CIPHER_KEY_SIZE, key.cipher_key);
     key.enc_mode = sst::AES_128_CBC;
-    key.hmac_mode = sst::USE_HMAC;
+    key.hmac_mode = sst::MAC_TYPE_SHA256;
+    key.no_hmac = false;
     key.perm_dist_key_mode = sst::NO_PERMANENT_DIST_KEY;
     return key;
 }
@@ -242,8 +243,7 @@ void test_api_init_success() {
     CHECK(c.purpose_index == 0);
     CHECK(c.numkey == 3);
     CHECK(c.auth_id == 101);
-    CHECK(c.session_key_enc_mode == sst::AES_128_CBC);
-    CHECK(c.hmac_mode == sst::USE_HMAC);
+    CHECK(c.hmac_mode == sst::MAC_TYPE_SHA256 && !c.no_hmac);
     CHECK(c.perm_dist_key_mode == sst::NO_PERMANENT_DIST_KEY);
     CHECK(std::strcmp(c.auth_ip_addr, "127.0.0.1") == 0);
     CHECK(c.auth_port_num == 21900);
@@ -268,7 +268,7 @@ void test_api_init_two_purposes() {
     CHECK(std::strcmp(c.purpose[0], "{\"group\":\"Servers\"}") == 0);
     CHECK(std::strcmp(c.purpose[1], "{\"group\":\"Readers\"}") == 0);
     CHECK(c.purpose_index == 1);
-    CHECK(c.hmac_mode == sst::NO_HMAC);
+    CHECK(c.no_hmac);
     std::printf("**** PASSED: test_api_init_two_purposes.\n");
 }
 
@@ -421,7 +421,7 @@ void test_encrypt_decrypt_buf_with_session_key() {
 
     unsigned int enc_cap = sst::Crypto::get_expected_encrypted_total_length(
         msg_len, sst::AES_128_IV_SIZE, sst::MAC_KEY_SHA256_SIZE, key.enc_mode,
-        key.hmac_mode);
+        key.no_hmac);
     std::vector<unsigned char> encrypted(enc_cap);
     unsigned int enc_len = 0;
     CHECK(SST_API::encrypt_buf_with_session_key(
@@ -508,9 +508,8 @@ void test_config_aliases_and_validation() {
     const auto& config = api.get_config();
     CHECK(std::strcmp(config.name, "legacy.client") == 0);
     CHECK(config.numkey == 2 && config.auth_id == 102);
-    CHECK(config.session_key_enc_mode == sst::AES_128_CTR);
     CHECK(config.dist_key_enc_mode == sst::AES_128_GCM);
-    CHECK(config.hmac_mode == sst::NO_HMAC);
+    CHECK(config.no_hmac);
     CHECK(config.perm_dist_key_mode == sst::NO_PERMANENT_DIST_KEY);
     CHECK(std::strcmp(config.auth_pubkey_path, cert.c_str()) == 0);
     CHECK(std::strcmp(config.entity_privkey_path, key.c_str()) == 0);
@@ -527,7 +526,6 @@ void test_config_aliases_and_validation() {
     for (const std::string& bad :
          {"auth_port_num=123junk\n", "auth.port.number=65536\n", "numkey=3.5\n",
           "purpose[0junk]=test\n", "purpose[2]=test\n", "hmac_mode=maybe\n",
-          "session_key_enc_mode=9\n",
           "entityInfo.purpose=second\nentityInfo.purpose=third\n"}) {
         bool caught = false;
         try {

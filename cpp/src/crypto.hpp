@@ -45,10 +45,10 @@ enum AES_encryption_mode_t {
     AES_128_GCM,
 };
 
-// Selects whether the symmetric routines append/verify an HMAC.
+// MAC algorithm of a key. Whether a MAC is attached at all is the separate
+// no_hmac flag of the symmetric routines and of session_key_t/config_t.
 enum hmac_mode_t {
-    USE_HMAC,
-    NO_HMAC,
+    MAC_TYPE_SHA256,
 };
 
 class Crypto {
@@ -180,14 +180,14 @@ class Crypto {
     static unsigned int get_expected_encrypted_total_length(
         unsigned int buf_length, unsigned int iv_size,
         unsigned int mac_key_size, AES_encryption_mode_t enc_mode,
-        hmac_mode_t hmac_mode);
+        bool no_hmac);
 
     // Returns the expected maximum length of a decrypted buffer for the given
     // mode. For block ciphers (CBC) this is an upper bound, not exact.
     static unsigned int get_expected_decrypted_maximum_length(
         unsigned int buf_length, unsigned int iv_size,
         unsigned int mac_key_size, AES_encryption_mode_t enc_mode,
-        hmac_mode_t hmac_mode);
+        bool no_hmac);
 
     // ---- Symmetric encrypt-then-authenticate ----
     // The caller provides `ret`, sized via the get_expected_* helpers above
@@ -199,8 +199,8 @@ class Crypto {
         const unsigned char* buf, unsigned int buf_length,
         const unsigned char* mac_key, unsigned int mac_key_size,
         const unsigned char* cipher_key, unsigned int cipher_key_size,
-        unsigned int iv_size, AES_encryption_mode_t enc_mode,
-        hmac_mode_t hmac_mode, unsigned char* ret, unsigned int* ret_length);
+        unsigned int iv_size, AES_encryption_mode_t enc_mode, bool no_hmac,
+        unsigned char* ret, unsigned int* ret_length);
 
     // Verifies the (optional) HMAC then decrypts the buffer into `ret`.
     // @return 0 on success, -1 on failure.
@@ -208,8 +208,8 @@ class Crypto {
         const unsigned char* buf, unsigned int buf_length,
         const unsigned char* mac_key, unsigned int mac_key_size,
         const unsigned char* cipher_key, unsigned int cipher_key_size,
-        unsigned int iv_size, AES_encryption_mode_t enc_mode,
-        hmac_mode_t hmac_mode, unsigned char* ret, unsigned int* ret_length);
+        unsigned int iv_size, AES_encryption_mode_t enc_mode, bool no_hmac,
+        unsigned char* ret, unsigned int* ret_length);
 
     // ---- Password salting ----
 
@@ -245,9 +245,9 @@ class Crypto {
         const unsigned char* buf, unsigned int buf_length,
         const unsigned char* mac_key, unsigned int mac_key_size,
         const unsigned char* cipher_key, unsigned int cipher_key_size,
-        unsigned int iv_size, AES_encryption_mode_t enc_mode,
-        hmac_mode_t hmac_mode, unsigned int expected_encrypted_total_length,
-        unsigned char* ret, unsigned int* ret_length);
+        unsigned int iv_size, AES_encryption_mode_t enc_mode, bool no_hmac,
+        unsigned int expected_encrypted_total_length, unsigned char* ret,
+        unsigned int* ret_length);
 
     // Core of the verify-then-decrypt routine, writing into a caller-provided
     // buffer.
@@ -255,9 +255,9 @@ class Crypto {
         const unsigned char* buf, unsigned int buf_length,
         const unsigned char* mac_key, unsigned int mac_key_size,
         const unsigned char* cipher_key, unsigned int cipher_key_size,
-        unsigned int iv_size, AES_encryption_mode_t enc_mode,
-        hmac_mode_t hmac_mode, unsigned int expected_decrypted_total_length,
-        unsigned char* ret, unsigned int* ret_length);
+        unsigned int iv_size, AES_encryption_mode_t enc_mode, bool no_hmac,
+        unsigned int expected_decrypted_total_length, unsigned char* ret,
+        unsigned int* ret_length);
 };
 
 }  // namespace sst
