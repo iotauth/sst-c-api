@@ -7,9 +7,9 @@
 #include <assert.h>
 #include <math.h>
 #include <pthread.h>
-#include <stdlib.h>
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -147,12 +147,13 @@ static void exchange(endpoint e[2]) {
 static const char* plan_with(const char* topology, const char* method,
                              const char* params) {
     static char plan[1024];
-    snprintf(plan, sizeof(plan),
-             "{\"requester\":\"net1.robot1\",\"targets\":[\"net1.locker1\"],"
-             "\"requiredChecks\":[\"POSITION_IN_REGION\"],\"verificationPlan\":{"
-             "\"POSITION_IN_REGION\":{\"topology\":\"%s\",\"selectedMethod\":{"
-             "\"method\":\"%s\",\"parameters\":%s}}}}",
-             topology, method, params);
+    snprintf(
+        plan, sizeof(plan),
+        "{\"requester\":\"net1.robot1\",\"targets\":[\"net1.locker1\"],"
+        "\"requiredChecks\":[\"POSITION_IN_REGION\"],\"verificationPlan\":{"
+        "\"POSITION_IN_REGION\":{\"topology\":\"%s\",\"selectedMethod\":{"
+        "\"method\":\"%s\",\"parameters\":%s}}}}",
+        topology, method, params);
     return plan;
 }
 
@@ -206,9 +207,12 @@ static void plan_tests(void) {
 static void trilaterate_tests(void) {
     uwb_locate_config c = {0};
     c.n_anchors = 3;
-    c.anchor_x_cm[0] = 0;   c.anchor_y_cm[0] = 0;
-    c.anchor_x_cm[1] = 84;  c.anchor_y_cm[1] = -89;
-    c.anchor_x_cm[2] = 84;  c.anchor_y_cm[2] = 97;
+    c.anchor_x_cm[0] = 0;
+    c.anchor_y_cm[0] = 0;
+    c.anchor_x_cm[1] = 84;
+    c.anchor_y_cm[1] = -89;
+    c.anchor_x_cm[2] = 84;
+    c.anchor_y_cm[2] = 97;
     /* Exact distances from (107, 41) recover it within rounding. */
     int d[3];
     for (int i = 0; i < 3; ++i) {
@@ -220,10 +224,29 @@ static void trilaterate_tests(void) {
     assert(abs(x - 107) <= 2 && abs(y - 41) <= 2);
     /* Collinear anchors are rejected. */
     uwb_locate_config col = c;
-    col.anchor_x_cm[0] = 0; col.anchor_y_cm[0] = 0;
-    col.anchor_x_cm[1] = 10; col.anchor_y_cm[1] = 0;
-    col.anchor_x_cm[2] = 20; col.anchor_y_cm[2] = 0;
+    col.anchor_x_cm[0] = 0;
+    col.anchor_y_cm[0] = 0;
+    col.anchor_x_cm[1] = 10;
+    col.anchor_y_cm[1] = 0;
+    col.anchor_x_cm[2] = 20;
+    col.anchor_y_cm[2] = 0;
     assert(uwb_locate_trilaterate(&col, d, &x, &y) == -1);
+    /* So are collinear anchors far from the origin, despite rounding. */
+    col.anchor_x_cm[0] = -100000;
+    col.anchor_y_cm[0] = -100000;
+    col.anchor_x_cm[1] = 0;
+    col.anchor_y_cm[1] = 0;
+    col.anchor_x_cm[2] = 99999;
+    col.anchor_y_cm[2] = 99999;
+    assert(uwb_locate_trilaterate(&col, d, &x, &y) == -1);
+    /* One anchor's range inflated by kilometres solves far outside any
+     * plausible region: rejected rather than cast to int. */
+    uwb_locate_config far = {0};
+    far.n_anchors = 3;
+    far.anchor_x_cm[1] = 100;
+    far.anchor_y_cm[2] = 100;
+    int far_d[3] = {1000000, 824621, 824621};
+    assert(uwb_locate_trilaterate(&far, far_d, &x, &y) == -1);
 }
 
 int main(void) {
@@ -246,8 +269,7 @@ int main(void) {
     assert(abs(e[1].result.x_cm - 107) <= 3 &&
            abs(e[1].result.y_cm - 41) <= 3 && e[1].result.error_cm <= 15);
     /* The tag (e[0]) takes the anchors' authenticated position and verdict. */
-    assert(e[0].result.local_pass &&
-           e[0].result.x_cm == e[1].result.x_cm &&
+    assert(e[0].result.local_pass && e[0].result.x_cm == e[1].result.x_cm &&
            e[0].result.error_cm == e[1].result.error_cm);
 
     /* Tag far from the expected point: solved but out of tolerance. */
@@ -257,6 +279,26 @@ int main(void) {
     assert(e[0].rc == 0 && e[1].rc == 0);
     assert(e[1].result.solved && !e[1].result.local_pass &&
            e[1].result.error_cm > 15);
+
+    /* One anchor's range inflated by kilometres: the error must not wrap
+     * into a negative int and pass the tolerance. */
+    uwb_locate_config far = c;
+    far.anchor_x_cm[0] = 0;
+    far.anchor_y_cm[0] = 0;
+    far.anchor_x_cm[1] = 100;
+    far.anchor_y_cm[1] = 0;
+    far.anchor_x_cm[2] = 0;
+    far.anchor_y_cm[2] = 100;
+    far.expected_x_cm = 50;
+    far.expected_y_cm = 50;
+    far.tolerance_cm = 30;
+    init(e, &far);
+    shared_air.distance_cm[0] = 1000000;
+    shared_air.distance_cm[1] = 824621;
+    shared_air.distance_cm[2] = 824621;
+    exchange(e);
+    assert(e[0].rc == 0 && e[1].rc == 0);
+    assert(!e[0].result.local_pass && !e[1].result.local_pass);
 
     /* One anchor returns too few ranges: completed without a position. */
     init(e, &c);

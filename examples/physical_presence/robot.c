@@ -21,62 +21,83 @@
 #include "../../bluetooth_com/bt_sst_handshake.h"
 #endif
 
-// Executes one named check's selected verification method from the physical
-// presence verification plan received from Auth (e.g. "HUMAN_PRESENCE" or
-// "CO_LOCATION"), and reports whether it passed.
+// Executes one requester-local check's selected verification method from the
+// physical presence verification plan received from Auth (e.g.
+// "HUMAN_PRESENCE", provisioned by the policy's RequesterLocalChecks), and
+// reports whether it passed.
 //
-// This currently only supports the "DUMMY" method, which requires no real
-// sensor/actuator interaction. It records no evidence, so the action gate
-// denies any action that requires it. Real local sensors (camera,
-// thermometer) would run here and record timed evidence once implemented;
-// any other selected method is treated as not implemented and fails closed.
+// Supported method: "CAMERA_PERSON" (one camera frame through
+// entity/python/human_presence). It records no action-gate evidence: a
+// requester-local check is enforced here, by its return value, not by the
+// gate, so it must not also be listed in the plan's requiredChecks. Any other
+// selected method fails closed, DUMMY included (no sensor, never evidence).
 //
 // This is separate from the handshake transport decision (which channel
-// carries the SST handshake with a target entity, e.g. "TCP" for now):
-// secure_connect_to_server() resolves that on its own from the same
-// challenge, independently of the checks executed here.
+// carries the SST handshake with a target entity): secure_connect_to_server()
+// resolves that on its own from the same challenge.
 // @param challenge The physical presence verification plan JSON (the whole
-// plan, covering every required check).
-// @param check_id The check to execute, e.g. "CO_LOCATION". If the plan has
-// no such check, this is a no-op success (the action didn't require it).
+// plan, covering every check).
+// @param check_id The check to execute, e.g. "HUMAN_PRESENCE". If the plan's
+// verificationPlan has no such check, this is a no-op success (the action
+// didn't require it).
 // @return true if the check passed (or was absent from the plan), false if
-// present but failed or its method is not implemented in this demo.
+// the plan is malformed, or the check is present but failed or its method is
+// not implemented in this demo.
 static bool execute_check(const char* challenge, const char* check_id) {
-    char check_obj[512];
-    if (extract_json_object_value(challenge, check_id, check_obj,
-                                  sizeof(check_obj)) != 0) {
+    plan_json j;
+    if (!challenge || plan_json_parse(challenge, &j)) {
+        SST_print_error("%s: could not parse the plan.", check_id);
+        return false;
+    }
+    int vp = plan_json_field(&j, 0, "verificationPlan");
+    int ck = vp >= 0 ? plan_json_field(&j, vp, check_id) : vp;
+    if (ck == -1) {
         // This check isn't part of the plan; the action didn't require it.
         return true;
     }
-    SST_print_log("%s: selected verification method: %s", check_id, check_obj);
-
+    int sm = ck < 0 ? -1 : plan_json_field(&j, ck, "selectedMethod");
+    int params = sm < 0 ? -1 : plan_json_field(&j, sm, "parameters");
     char method[64] = {0};
-    if (parse_json_string_value(check_obj, "method", method, sizeof(method)) !=
-        0) {
+    if (sm < 0 || plan_json_name(&j, plan_json_field(&j, sm, "method"), method,
+                                 sizeof(method))) {
         SST_print_error("%s: plan has no selected method.", check_id);
         return false;
     }
-
-    if (strcmp(method, "DUMMY") == 0) {
-        SST_print_log(
-            "%s: DUMMY method (no sensor): no evidence recorded, so an action "
-            "requiring it will be denied.",
-            check_id);
-        return true;
-    }
+    SST_print_log("%s: selected verification method: %s", check_id, method);
 
     // Requester-local camera person check: capture one frame and run the
     // OpenCV person detector (entity/python/human_presence). Fail-closed: a
     // missing person, or any detector/camera error, denies the action.
     if (strcmp(method, "CAMERA_PERSON") == 0) {
-        char min_conf[32] = {0};
-        if (parse_json_string_value(check_obj, "min_confidence", min_conf,
-                                    sizeof(min_conf)) != 0)
-            snprintf(min_conf, sizeof(min_conf), "0.5");
+        // min_confidence (string or number in [0, 1], default 0.5) is
+        // validated before it reaches the shell command below.
+        double min_conf = 0.5;
+        int mc =
+            params < 0 ? -1 : plan_json_field(&j, params, "min_confidence");
+        if (mc != -1) {
+            char text[32] = {0};
+            const char* s = mc < 0 ? NULL : j.t[mc].start;
+            const char* e = mc < 0 ? NULL : j.t[mc].end;
+            if (s && j.t[mc].type == '"') {
+                s++;
+                e--;
+            }
+            char* rest = NULL;
+            if (s && e > s && (size_t)(e - s) < sizeof(text)) {
+                memcpy(text, s, (size_t)(e - s));
+                min_conf = strtod(text, &rest);
+            }
+            if (!rest || rest == text || *rest != '\0' ||
+                !(min_conf >= 0.0 && min_conf <= 1.0)) {
+                SST_print_error("%s: plan has invalid min_confidence.",
+                                check_id);
+                return false;
+            }
+        }
         const char* base = getenv("HUMAN_PRESENCE_CMD");
         if (!base || !*base) base = "python3 -m human_presence";
         char cmd[512];
-        snprintf(cmd, sizeof(cmd), "%s --capture --min-confidence %s", base,
+        snprintf(cmd, sizeof(cmd), "%s --capture --min-confidence %.3f", base,
                  min_conf);
         FILE* p = popen(cmd, "r");
         if (!p) {
@@ -106,15 +127,16 @@ static bool execute_check(const char* challenge, const char* check_id) {
         // person is in the camera-observed region, so a detected person fails.
         int pass = !present;
         SST_print_log(
-            "%s: CAMERA_PERSON person_present=%d confidence=%.3f min=%s "
+            "%s: CAMERA_PERSON person_present=%d confidence=%.3f min=%.3f "
             "requires=absent local=%s",
             check_id, present, confidence, min_conf, pass ? "PASS" : "FAIL");
         return pass ? true : false;
     }
 
     SST_print_error(
-        "%s: verification method %s is not implemented in this demo.", check_id,
-        method);
+        "%s: verification method %s is not implemented in this demo "
+        "(fail-closed).",
+        check_id, method);
     return false;
 }
 
@@ -126,9 +148,8 @@ static bool execute_check(const char* challenge, const char* check_id) {
 // no WIFI address (e.g. an older catalog with empty WIFI parameters).
 static void resolve_wifi_peer_address(const session_key_t* s_key,
                                       const SST_ctx_t* ctx,
-                                      const char* fallback_host,
-                                      char* out_host, size_t out_host_size,
-                                      int* out_port) {
+                                      const char* fallback_host, char* out_host,
+                                      size_t out_host_size, int* out_port) {
     char check_obj[512];
     char method[64] = {0};
     char port_str[16] = {0};
@@ -156,11 +177,9 @@ static void resolve_wifi_peer_address(const session_key_t* s_key,
         out_host, *out_port);
 }
 
-// Reads the target locker's entity ID via the robot's camera (e.g., a QR
-// code on the locker). Camera-based scanning is not implemented here; this
-// simply stands in for it and returns as if "net1.locker1" had been scanned.
-// @return The scanned locker's entity name.
-static const char* scan_locker_id_from_qr_code(void) { return "net1.locker1"; }
+// The locker to target when its ID is not scanned from its QR code (--scan-qr
+// off, Camera not granted by Auth, or the scan failed; see qr_io.h).
+static const char* const DEFAULT_LOCKER_ID = "net1.locker1";
 
 int main(int argc, char* argv[]) {
     physical_options opts;
@@ -169,9 +188,9 @@ int main(int argc, char* argv[]) {
 
     // The Auth-provisioned measurement Wi-Fi link is established after the
     // handshake, so a Wi-Fi handshake transport cannot bootstrap from it (its
-    // credentials arrive only in the plan the handshake delivers). The proximity
-    // check therefore runs TCP-first; this combination is rejected rather than
-    // run a different way.
+    // credentials arrive only in the plan the handshake delivers). The
+    // proximity check therefore runs TCP-first; this combination is rejected
+    // rather than run a different way.
     if (physical_requires_wifi_rssi(&opts) && !strcmp(comm_type, "wifi")) {
         SST_print_error_exit(
             "--require-wifi-rssi uses a separate Auth-provisioned measurement "
@@ -184,46 +203,36 @@ int main(int argc, char* argv[]) {
     if (ctx == NULL) {
         SST_print_error_exit("init_SST() failed.");
     }
-    // --benchmark measures RETRIEVE_ITEM alone, from a fresh SST context.
-    benchmark_trace bench;
-    physical_benchmark_init(&bench, &opts, ctx, 1);
-    bench_arm(&bench);
 
     // Case 1: solo action, no target entity. Request authorization for
     // gripping an item on the floor (purpose index 0: "action":"GRIP_ITEM").
-    // Runs first since it needs no peer entity to be reachable. A benchmark
-    // run skips it, so it cannot change the key state RETRIEVE_ITEM starts
-    // from.
+    // Runs first since it needs no peer entity to be reachable.
+    session_key_list_t* grip_s_key_list =
+        get_session_key_with_index(ctx, 0, NULL);
+    if (grip_s_key_list == NULL) {
+        SST_print_error_exit(
+            "Failed get_session_key_with_index() for GRIP_ITEM.");
+    }
+    SST_print_log("Received authorization for GRIP_ITEM successfully!");
     // Whether Auth granted this robot a camera (read from the GRIP_ITEM plan's
     // effectiveCapabilities), gating the QR scan below.
-    int camera_granted = 0;
-    if (!opts.benchmark) {
-        session_key_list_t* grip_s_key_list =
-            get_session_key_with_index(ctx, 0, NULL);
-        if (grip_s_key_list == NULL) {
-            SST_print_error_exit(
-                "Failed get_session_key_with_index() for GRIP_ITEM.");
-        }
-        SST_print_log("Received authorization for GRIP_ITEM successfully!");
-        camera_granted =
-            opts.scan_qr && plan_grants_capability(
-                                grip_s_key_list->s_key[0].challenge,
-                                "requester", "CAMERA");
-        action_evidence grip_evidence;
-        if (action_evidence_init(&grip_evidence, "GRIP_ITEM",
-                                 &grip_s_key_list->s_key[0])) {
-            SST_print_error_exit("Failed to start GRIP_ITEM evidence.");
-        }
-
-        if (!execute_check(grip_s_key_list->s_key[0].challenge,
-                           "HUMAN_PRESENCE")) {
-            SST_print_error_exit(
-                "Physical presence verification failed for GRIP_ITEM.");
-        }
-        physical_action_gate(&opts, &grip_s_key_list->s_key[0], "GRIP_ITEM",
-                             &grip_evidence, NULL);
-        free_session_key_list_t(grip_s_key_list);
+    int camera_granted =
+        opts.scan_qr &&
+        plan_grants_capability(grip_s_key_list->s_key[0].challenge, "requester",
+                               "CAMERA");
+    action_evidence grip_evidence;
+    if (action_evidence_init(&grip_evidence, "GRIP_ITEM",
+                             &grip_s_key_list->s_key[0])) {
+        SST_print_error_exit("Failed to start GRIP_ITEM evidence.");
     }
+
+    if (!execute_check(grip_s_key_list->s_key[0].challenge, "HUMAN_PRESENCE")) {
+        SST_print_error_exit(
+            "Physical presence verification failed for GRIP_ITEM.");
+    }
+    physical_action_gate(&grip_s_key_list->s_key[0], "GRIP_ITEM",
+                         &grip_evidence);
+    free_session_key_list_t(grip_s_key_list);
 
     // Case 2: interactive action, targeting a specific locker identified at
     // runtime (not known ahead of time, so it can't live in a static config
@@ -243,7 +252,7 @@ int main(int argc, char* argv[]) {
                 "default locker ID.");
         else if (opts.scan_qr)
             SST_print_error("QR scan failed; using default locker ID.");
-        target_locker = scan_locker_id_from_qr_code();
+        target_locker = DEFAULT_LOCKER_ID;
         SST_print_log("Locker ID: %s", target_locker);
     }
 
@@ -251,12 +260,8 @@ int main(int argc, char* argv[]) {
     snprintf(retrieve_purpose, sizeof(retrieve_purpose),
              "{\"action\":\"RETRIEVE_ITEM\",\"target\":\"%s\"}", target_locker);
 
-    // Everything above is setup; the measured operation starts here.
-    bench_stage(&bench, "authorization");
-    bench_mark(&bench, &bench.authorization_start_us);
     session_key_list_t* s_key_list =
         get_session_key_with_purpose(ctx, retrieve_purpose, NULL);
-    bench_mark(&bench, &bench.authorization_end_us);
     if (s_key_list == NULL) {
         SST_print_error_exit(
             "Failed get_session_key_with_purpose() for RETRIEVE_ITEM.");
@@ -268,19 +273,10 @@ int main(int argc, char* argv[]) {
                              &s_key_list->s_key[0])) {
         SST_print_error_exit("Failed to start RETRIEVE_ITEM evidence.");
     }
-    bench.key = &s_key_list->s_key[0];
-    bench.evidence = &retrieve_evidence;
-    bench_stage(&bench, "local_checks");
 
-    // Local checks can run before the handshake; mutual IR verification must
+    // Local checks can run before the handshake; cooperative checks must
     // wait until both entities have authenticated with the same session key.
-    // The benchmark times the camera check (read only from the S0 config).
-    int bench_cam = bench_check_begin(&bench, "HUMAN_PRESENCE", "CAMERA_PERSON",
-                                      "single_device");
-    int human_ok =
-        execute_check(s_key_list->s_key[0].challenge, "HUMAN_PRESENCE");
-    bench_check_end(&bench, bench_cam, 1, human_ok);
-    if (!human_ok) {
+    if (!execute_check(s_key_list->s_key[0].challenge, "HUMAN_PRESENCE")) {
         SST_print_error_exit("HUMAN_PRESENCE verification failed.");
     }
 
@@ -288,8 +284,6 @@ int main(int argc, char* argv[]) {
     // transport for this robot<->Locker handshake only; the session key
     // itself was still obtained from Auth over TCP either way.
     SST_session_ctx_t* session_ctx = NULL;
-    bench_stage(&bench, "peer_handshake");
-    bench_mark(&bench, &bench.peer_handshake_start_us);
     if (strcmp(comm_type, "tcp") == 0) {
         session_ctx = secure_connect_to_server(&s_key_list->s_key[0], ctx);
         if (session_ctx == NULL) {
@@ -381,14 +375,8 @@ int main(int argc, char* argv[]) {
             comm_type);
     }
 
-    bench_mark(&bench, &bench.peer_handshake_end_us);
-
     opts.co.local_name = ctx->config.name;
     opts.co.expected_peer = target_locker;
-    if (bench.enabled) {
-        opts.co.observations = bench.observations;
-        opts.co.observations_size = sizeof(bench.observations);
-    }
 
     // After the TCP handshake, join the Locker's Auth-provisioned measurement
     // Wi-Fi link (separate from the handshake): wait for the Locker's AP-ready
@@ -399,35 +387,21 @@ int main(int argc, char* argv[]) {
     }
     // BLE_RSSI with timing: connect the separate BLE L2CAP measurement link to
     // the locker (separate from the TCP handshake/control transport).
-    if (physical_requires_ble_timing(&opts) &&
+    if (physical_requires_ble_timing(&opts, session_ctx->s_key.challenge) &&
         physical_ble_measure_setup_robot(&opts, session_ctx)) {
         SST_print_error_exit("Failed to set up the BLE measurement link.");
     }
 
-    bench_stage(&bench, "cooperative_verification");
-    bench_mark(&bench, &bench.cooperative_start_us);
     int co_passed =
-        verify_cooperative(session_ctx, 1, &opts.co, &retrieve_evidence, &bench);
-    bench_mark(&bench, &bench.cooperative_end_us);
+        verify_cooperative(session_ctx, 1, &opts.co, &retrieve_evidence);
     physical_wifi_measure_cleanup(&opts);
     physical_ble_measure_cleanup(&opts);
     if (!co_passed) {
         SST_print_log("Robot: cooperative verification did not pass here.");
     }
     // The gate alone decides, over every check the plan requires.
-    bench_stage(&bench, "action_gate");
-    gate_decision decision =
-        physical_action_gate(&opts, &session_ctx->s_key, "RETRIEVE_ITEM",
-                             &retrieve_evidence, &bench);
-    if (bench.enabled) {
-        // The measured run ends at the gate; no example messaging after it.
-        bench.stage = NULL;
-        int written = bench_write(&bench);
-        free_session_ctx(session_ctx);
-        free_session_key_list_t(s_key_list);
-        free_SST_ctx_t(ctx);
-        return written ? 4 : decision == GATE_ALLOW ? 0 : 3;
-    }
+    physical_action_gate(&session_ctx->s_key, "RETRIEVE_ITEM",
+                         &retrieve_evidence);
 
     if (physical_options_has_socket(&opts)) {
         sleep(1);

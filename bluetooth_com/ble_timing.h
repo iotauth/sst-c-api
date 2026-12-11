@@ -13,7 +13,8 @@
  *
  *   verifier -> fresh nonce (challenge)  -> prover   (over the BLE L2CAP sock)
  *   verifier <- keyed response (tag)     <- prover
- *   response_time = (recv+verify complete) - (just before send), verifier clock
+ *   response_time = (response fully received) - (just before send), verifier
+ *   clock; the tag is verified after the clock stops
  *
  * Each round uses a fresh nonce; the response is a truncated HMAC-SHA-256 over
  * a BLE-timing domain label, the verification direction, round, and nonce,
@@ -35,20 +36,20 @@
 #define BLE_TIMING_DIR_TARGET_VERIFIES 2
 
 typedef struct {
-    int mode;                 /* disabled / measure / enforce */
-    unsigned rounds;          /* 1..BLE_TIMING_MAX_ROUNDS */
-    uint64_t deadline_us;     /* enforce: per-round acceptance deadline (0 if none) */
+    int mode;        /* disabled / measure / enforce */
+    unsigned rounds; /* 1..BLE_TIMING_MAX_ROUNDS */
+    uint64_t
+        deadline_us; /* enforce: per-round acceptance deadline (0 if none) */
     uint64_t recv_timeout_us; /* bound on waiting for each response (>0) */
-    uint64_t prover_delay_us; /* artificial prover delay per response (relay-delay sweep) */
 } ble_timing_config;
 
 typedef struct {
-    unsigned rounds_completed;   /* rounds this side measured as verifier */
-    unsigned valid;              /* authenticated and matched the challenge */
-    unsigned within_deadline;    /* of the valid, within the deadline */
+    unsigned rounds_completed; /* rounds this side measured as verifier */
+    unsigned valid;            /* authenticated and matched the challenge */
+    unsigned within_deadline;  /* of the valid, within the deadline */
     uint64_t rtt_us[BLE_TIMING_MAX_ROUNDS]; /* per-round response times */
     uint64_t min_rtt_us, median_rtt_us, max_rtt_us;
-    int local_pass;              /* enforce verdict for this side */
+    int local_pass; /* enforce verdict for this side */
 } ble_timing_result;
 
 /* Runs the mutual authenticated timing exchange over `sock` (a connected BLE

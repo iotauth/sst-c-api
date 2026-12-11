@@ -1,7 +1,6 @@
 /* Portable test for the mutual HK core shared by IR and LiFi
  * (physical_com/hk.h): both media run the same suite over a simulated
  * channel, and the media's labels keep their registers apart. */
-#include "../physical_com/freshness.h"
 #include "../physical_com/hk.h"
 
 #include <assert.h>
@@ -13,6 +12,8 @@
 #include <sys/time.h>
 #include <unistd.h>
 
+#include "../physical_com/freshness.h"
+
 typedef struct {
     unsigned kind, len;
     uint64_t tick;
@@ -22,6 +23,8 @@ typedef struct {
     int fd, initiator, rc;
     unsigned bits_sent, controls_sent, flip, delay, corrupt_control, guard;
     unsigned stop_after_bits;
+    /* Received symbols reported as HK_RECV_GLITCH (edge consumed). */
+    unsigned bits_received, glitch_responses, glitch_challenges;
     uint64_t now;
     unsigned char ready[HK_READY_SIZE];
     const unsigned char* replay;
@@ -88,8 +91,16 @@ static int recv_bit(void* ctx, unsigned char* bit, uint32_t* end) {
     endpoint* e = ctx;
     packet v;
     if (read_packet(e, &v, 2, 1)) return -1;
+    int response =
+        e->initiator ? e->bits_received % 2 == 0 : e->bits_received % 2 == 1;
+    ++e->bits_received;
     *bit = v.data[0];
     *end = (uint32_t)e->now;
+    unsigned* glitch = response ? &e->glitch_responses : &e->glitch_challenges;
+    if (*glitch) {
+        --*glitch;
+        return HK_RECV_GLITCH;
+    }
     return 0;
 }
 static void pause_us(void* ctx, unsigned us) {
@@ -239,6 +250,28 @@ static void suite(const hk_medium* m) {
         assert(e[1 - direction].result.correct[0] &&
                e[1 - direction].result.rtt_us[0] > 1000);
     }
+    /* A glitched response fails just its round; the run continues and the
+     * threshold bounds how many are tolerated. */
+    for (int direction = 0; direction < 2; ++direction) {
+        init(e, 32);
+        e[direction].glitch_responses = 6;
+        exchange(e);
+        assert(e[0].rc == 1 && e[1].rc == 1 &&
+               e[direction].result.successes == 26 &&
+               e[direction].result.completed == 32);
+        init(e, 32);
+        e[direction].glitch_responses = 7;
+        exchange(e);
+        assert(e[direction].rc == 0 && e[1 - direction].rc == 1 &&
+               e[direction].result.successes == 25 &&
+               e[direction].result.completed == 32);
+        /* A glitched challenge keeps lock-step: all rounds still run. */
+        init(e, 32);
+        e[direction].glitch_challenges = 1;
+        exchange(e);
+        assert(e[0].rc == 1 && e[1].rc == 1 && e[0].bits_sent == 64 &&
+               e[1].bits_sent == 64);
+    }
     init(e, 32);
     e[1].key.mac_key[0] ^= 1;
     exchange(e);
@@ -272,8 +305,8 @@ static void suite(const hk_medium* m) {
     exchange(e);
     assert(e[0].rc == -1 && e[1].rc == -1 && !e[0].bits_sent);
     printf(
-        "%s HK: mutual rounds, threshold boundaries, delays, wrap, key "
-        "mismatch, MAC and replay tests passed.\n",
+        "%s HK: mutual rounds, threshold boundaries, delays, glitches, wrap, "
+        "key mismatch, MAC and replay tests passed.\n",
         m->name);
 }
 

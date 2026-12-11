@@ -37,6 +37,41 @@ int rssi_plan_config(const char* plan, const char* method, rssi_config* c) {
     return rssi_config_valid(c) ? 1 : -1;
 }
 
+int rssi_timing_plan_config(const char* plan, const char* method,
+                            rssi_timing_config* c) {
+    plan_json j;
+    int params;
+    if (!c) return -1;
+    int rc = plan_check(plan, "PROXIMITY", method, "MUTUAL", &j, &params);
+    if (rc != 1) return rc;
+    if (params < 0 || j.t[params].type != '{') return -1;
+    memset(c, 0, sizeof(*c));
+    int t = plan_json_field(&j, params, "timing");
+    if (t == -1) return 1; /* RSSI only */
+    if (t < 0 || j.t[t].type != '{') return -1;
+    int mode = plan_json_field(&j, t, "mode");
+    if (plan_json_is(&j, mode, "measure"))
+        c->mode = RSSI_TIMING_MODE_MEASURE;
+    else if (plan_json_is(&j, mode, "enforce"))
+        c->mode = RSSI_TIMING_MODE_ENFORCE;
+    else
+        return -1;
+    long rounds, timeout, deadline = 0;
+    if (plan_json_int(&j, plan_json_field(&j, t, "rounds"), 1,
+                      RSSI_TIMING_MAX_ROUNDS, &rounds) ||
+        plan_json_int(&j, plan_json_field(&j, t, "recv_timeout_us"), 1,
+                      RSSI_TIMING_MAX_US, &timeout))
+        return -1;
+    int d = plan_json_field(&j, t, "deadline_us");
+    if ((d != -1 || c->mode == RSSI_TIMING_MODE_ENFORCE) &&
+        plan_json_int(&j, d, 1, timeout, &deadline))
+        return -1;
+    c->rounds = (unsigned)rounds;
+    c->recv_timeout_us = (uint64_t)timeout;
+    c->deadline_us = (uint64_t)deadline;
+    return 1;
+}
+
 /* REPORT, inside a secure message: 'B' 'R' version | pass | median (i8). */
 #define REPORT_SIZE 5
 /* Bounds the wait for the peer's report beyond its own sampling time. */

@@ -4,7 +4,7 @@
 #include <stddef.h>
 
 /* Bounded JSON reader for Auth's verification plan, shared by every
- * CO_LOCATION method. The whole plan is tokenized once (at most
+ * physical-check method. The whole plan is tokenized once (at most
  * PLAN_JSON_MAX_TOKENS values, nesting depth 16); fields are then looked up
  * only in their owning object, never by substring search, and a duplicated
  * key is an error. */

@@ -5,7 +5,7 @@
 
 #include "../src/c_api.h"
 
-/* Mutual UWB ranging check (CO_LOCATION method UWB), run over the TCP SST
+/* Mutual UWB ranging check (PROXIMITY method UWB), run over the TCP SST
  * session after its handshake. The UWB radios only range; they carry no
  * session data. Only the side that initiates a FiRa DS-TWR session computes
  * the distance (the responder merely receives the initiator's result), so
@@ -68,7 +68,7 @@ typedef struct {
 } uwb_range_result;
 
 int uwb_range_config_valid(const uwb_range_config* config);
-/* 1: CO_LOCATION selects UWB (config filled);
+/* 1: PROXIMITY selects UWB (config filled);
  * 0: absent/not required or explicit DUMMY;
  * -1: malformed, missing required check, other method, invalid config. */
 int uwb_range_plan_config(const char* plan, uwb_range_config* config);

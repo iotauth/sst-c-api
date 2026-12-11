@@ -7,13 +7,15 @@
 #include <stdio.h>
 #include <string.h>
 
-#define DUMP(rx, signal)                                              \
-    "Station 00:11:22:33:44:55 (on wlan1)\n"                          \
-    "\tinactive time:\t40 ms\n"                                       \
-    "\trx bytes:\t4096\n"                                             \
-    "\trx packets:\t" rx "\n"                                         \
-    "\ttx packets:\t30\n"                                             \
-    "\tsignal:  \t" signal " [" signal "] dBm\n"                      \
+#define DUMP(rx, signal)                     \
+    "Station 00:11:22:33:44:55 (on wlan1)\n" \
+    "\tinactive time:\t40 ms\n"              \
+    "\trx bytes:\t4096\n"                    \
+    "\trx packets:\t" rx                     \
+    "\n"                                     \
+    "\ttx packets:\t30\n"                    \
+    "\tsignal:  \t" signal " [" signal       \
+    "] dBm\n"                                \
     "\tsignal avg:\t-90 [-90] dBm\n"
 
 static void parse_tests(void) {

@@ -3,7 +3,7 @@
 // requires root at runtime (pigpio needs direct GPIO access). pigpio does not
 // support the Pi 5.
 //
-// Physical layer, as validated by lifi_test.c on the bench: the LED is ON
+// Physical layer, as validated on the bench: the LED is ON
 // at idle (mark) and a symbol is a DARK interval of a given width. The
 // TEMT6000 is non-inverting, so the sensor pin reads 0 for the duration of a
 // pulse and 1 otherwise. There is no carrier and no demodulating receiver,
@@ -18,18 +18,18 @@
 //    600 -> ~420 us, 1200 -> ~1020 us). The IR 300/600 us symbols would both
 //    decode as 0, and 350/890 us mostly failed (short bits arrive at the
 //    glitch floor). 600/1200 us ran 224/224 clean on the bench; the
-//    thresholds are derived from them the same way lifi_test.c does
-//    (split at the midpoint, glitch floor at half the short width).
+//    thresholds are derived from them (split at the midpoint, glitch floor
+//    at half the short width).
 //  * No AGC: the per-bit settle gap only has to cover the sensor's own
-//    recovery, so byte framing runs ~25x faster than IR's 25 ms/bit.
+//    recovery, so byte framing runs ~4x faster than IR's 25 ms/bit.
 //
 // Symbols are one-shot pigpio waves (dark for the width, then relight), like
 // the IR bursts, so their widths are DMA-timed rather than exposed to
 // scheduler jitter, and "TX finished" is observed the same way
 // (gpioWaveTxBusy() clearing) for the RTT measurement.
 //
-// Compilation (from lifi_com/):
-//   gcc -I../.. lifi_sst_handshake.c ... -lpigpio -lrt -lm -lpthread
+// Built into robot/locker by examples/physical_presence/CMakeLists.txt
+// (HAVE_LIFI_TRANSPORT) on Linux when pigpio is found.
 
 #include "lifi_sst_handshake.h"
 
@@ -40,12 +40,11 @@
 #include <string.h>
 
 #include "../physical_com/hk.h"
-#include "../physical_com/session_ctl.h"
 #include "../src/c_common.h"
 #include "../src/c_crypto.h"
 #include "../src/c_secure_comm.h"
 
-// Dark widths as sent (the bench-validated lifi_test.c settings).
+// Dark widths as sent (the bench-validated settings).
 // Received widths come back ~180 us narrower (see above).
 #define LIFI_SHORT_US 600            // bit 0
 #define LIFI_LONG_US 1200            // bit 1
@@ -60,7 +59,7 @@
 // relit and its receive loop is back to waiting for an edge. The sensor's
 // rise time plus polling slack is a few hundred us, so this is deliberately
 // generous (not bench-tuned): an 80-byte handshake message is still ~4 s,
-// against ~32 s for IR. Lower it once the handshake is known to work.
+// against ~16 s for IR. Lower it once the handshake is known to work.
 #define LIFI_INTER_BIT_GAP_US 5000
 // Lead before a control message so the peer has entered frame RX. Longer
 // than IR's 25 ms because both sides re-init pigpio (~100 ms) between the
@@ -169,7 +168,7 @@ static int lifi_tx_buf(const unsigned char* buf, int len) {
 // look: a sleeping poll loop sees an edge up to its sleep late, which shaved
 // enough off short pulses to drop them (or to read a long pulse as short).
 // The alert callback is the only producer, lifi_rx_buf() the only consumer.
-#define EDGE_RING 4096 /* > the edges in the longest (255-byte) frame */
+#define EDGE_RING 8192 /* > the ~4100 edges in the longest (255-byte) frame */
 static uint32_t edge_tick[EDGE_RING];
 static int edge_level[EDGE_RING];
 static unsigned edge_head, edge_tail;
@@ -213,11 +212,9 @@ static int next_edge(int* level, uint32_t* tick, int forever,
 // is dropped and decoding resumes once light returns. @return decoded byte
 // length (>0) on success, 0 on timeout, -1 on a framing error.
 static int lifi_rx_buf(unsigned char* out_buf, int out_buf_size,
-                       double timeout_sec, void (*on_first)(void*),
-                       void* on_first_ctx) {
+                       double timeout_sec) {
     int forever = timeout_sec <= 0;
     uint32_t deadline = gpioTick() + (uint32_t)(timeout_sec * 1000000.0);
-    int first_fired = 0;  /* fire on_first once, at the first start-of-frame sync */
     int have_sync = 0, byte_val = 0, bit_count = 0;
     int expected_len = -1, received_bytes = 0, reported_dark = 0;
     int dark = 0, result = 0;
@@ -274,12 +271,6 @@ static int lifi_rx_buf(unsigned char* out_buf, int out_buf_size,
         uint32_t pulse_width = tick - fell;
 
         if (pulse_width > LIFI_SYNC_THRESHOLD_US) {
-            /* First sync = the peer has begun transmitting handshake1: the
-             * locker's "first contact", analogous to a TCP accept return. */
-            if (on_first && !first_fired) {
-                on_first(on_first_ctx);
-                first_fired = 1;
-            }
             have_sync = 1;
             byte_val = 0;
             bit_count = 0;
@@ -340,11 +331,11 @@ static void report_idle_level(void) {
 
 static SST_session_ctx_t* new_session_ctx(session_key_t* s_key) {
     update_validity(s_key);
-    SST_session_ctx_t* session_ctx = malloc(sizeof(SST_session_ctx_t));
-    session_ctx->sock = -1;
-    session_ctx->sent_seq_num = 0;
-    session_ctx->received_seq_num = 0;
-    memcpy(&session_ctx->s_key, s_key, sizeof(session_key_t));
+    SST_session_ctx_t* session_ctx = calloc(1, sizeof(*session_ctx));
+    if (session_ctx != NULL) {
+        session_ctx->sock = -1;
+        memcpy(&session_ctx->s_key, s_key, sizeof(session_key_t));
+    }
     return session_ctx;
 }
 
@@ -378,7 +369,7 @@ SST_session_ctx_t* secure_connect_to_server_via_lifi(session_key_t* s_key) {
             lifi_deinit();
             return NULL;
         }
-        hs2_length = lifi_rx_buf(hs2, sizeof(hs2), HS2_TIMEOUT_SEC, NULL, NULL);
+        hs2_length = lifi_rx_buf(hs2, sizeof(hs2), HS2_TIMEOUT_SEC);
         if (hs2_length > 0) {
             break;
         } else if (hs2_length < 0) {
@@ -423,8 +414,7 @@ SST_session_ctx_t* secure_connect_to_server_via_lifi(session_key_t* s_key) {
 }
 
 SST_session_ctx_t* server_secure_comm_setup_via_lifi(
-    SST_ctx_t* ctx, session_key_list_t* existing_s_key_list,
-    void (*on_first_contact)(void*), void* cb_ctx) {
+    SST_ctx_t* ctx, session_key_list_t* existing_s_key_list) {
     if (lifi_init() < 0) {
         return NULL;
     }
@@ -435,7 +425,7 @@ SST_session_ctx_t* server_secure_comm_setup_via_lifi(
     SST_print_log(
         "LiFi handshake: listening for handshake1 (Ctrl+C to stop)...");
     while (hs1_length <= 0) {
-        hs1_length = lifi_rx_buf(hs1, sizeof(hs1), 0, on_first_contact, cb_ctx);
+        hs1_length = lifi_rx_buf(hs1, sizeof(hs1), 0);
         if (hs1_length < 0) {
             lifi_deinit();
             return NULL;
@@ -480,7 +470,7 @@ SST_session_ctx_t* server_secure_comm_setup_via_lifi(
     free(hs2);
 
     unsigned char hs3[256];
-    int hs3_length = lifi_rx_buf(hs3, sizeof(hs3), 15.0, NULL, NULL);
+    int hs3_length = lifi_rx_buf(hs3, sizeof(hs3), 15.0);
     if (hs3_length <= 0) {
         SST_print_error("LiFi handshake: no handshake3 received.");
         lifi_deinit();
@@ -507,8 +497,7 @@ SST_session_ctx_t* server_secure_comm_setup_via_lifi(
     HS_nonce_t hs;
     parse_handshake(decrypted, &hs);
     free(decrypted);
-    if (strncmp((const char*)hs.reply_nonce, (const char*)server_nonce,
-                HS_NONCE_SIZE) != 0) {
+    if (memcmp(hs.reply_nonce, server_nonce, HS_NONCE_SIZE) != 0) {
         SST_print_error(
             "LiFi handshake: peer NOT verified, nonce did NOT match.");
         lifi_deinit();
@@ -531,7 +520,7 @@ static int hk_send_control(void* ctx, const unsigned char* p, unsigned n) {
 }
 static int hk_recv_control(void* ctx, unsigned char* p, unsigned n) {
     (void)ctx;
-    return lifi_rx_buf(p, (int)n, 60.0, NULL, NULL) == (int)n ? 0 : -1;
+    return lifi_rx_buf(p, (int)n, 60.0) == (int)n ? 0 : -1;
 }
 static int hk_send_bit(void* ctx, unsigned char bit, uint32_t* end) {
     (void)ctx;
@@ -569,27 +558,11 @@ static void hk_pause(void* ctx, unsigned us) {
     (void)ctx;
     gpioDelay(us);
 }
-/* HK control over the TCP session (relay experiment): only the timed rounds
- * stay optical. hk.c validates the message type/content itself, so no prefix
- * match is needed here. */
-static int hk_send_control_tcp(void* ctx, const unsigned char* p, unsigned n) {
-    return session_ctl_send((SST_session_ctx_t*)ctx, p, n);
-}
-static int hk_recv_control_tcp(void* ctx, unsigned char* p, unsigned n) {
-    return session_ctl_recv((SST_session_ctx_t*)ctx, NULL, 0, p, n,
-                            "LiFi HK control");
-}
 int lifi_hk_run_gpio(const session_key_t* key, const hk_config* config,
-                     int initiator, hk_result* result,
-                     SST_session_ctx_t* session, int ctrl_tcp) {
+                     int initiator, hk_result* result) {
     if (lifi_init()) return -1;
     hk_io io = {NULL,        hk_send_control, hk_recv_control,
                 hk_send_bit, hk_recv_bit,     hk_pause};
-    if (ctrl_tcp && session && session->sock >= 0) {
-        io.ctx = session;
-        io.send_control = hk_send_control_tcp;
-        io.recv_control = hk_recv_control_tcp;
-    }
     int rc = hk_run(key, &HK_LIFI, config, initiator, &io, result);
     lifi_deinit();
     return rc;

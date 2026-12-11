@@ -9,11 +9,12 @@
 
 #define T0 1000000000ull /* an arbitrary monotonic time, us */
 
-static const char* plan2(unsigned co_ms, unsigned hp_ms, const char* hp_method) {
+static const char* plan2(unsigned co_ms, unsigned hp_ms,
+                         const char* hp_method) {
     static char plan[MAX_CHALLENGE_LENGTH];
     snprintf(plan, sizeof(plan),
-             "{\"requester\":\"r\",\"requiredChecks\":[\"CO_LOCATION\","
-             "\"HUMAN_PRESENCE\"],\"verificationPlan\":{\"CO_LOCATION\":{"
+             "{\"requester\":\"r\",\"requiredChecks\":[\"PROXIMITY\","
+             "\"HUMAN_PRESENCE\"],\"verificationPlan\":{\"PROXIMITY\":{"
              "\"topology\":\"MUTUAL\",\"freshness_ms\":%u,\"selectedMethod\":{"
              "\"method\":\"UWB\",\"parameters\":{\"samples\":20}}},"
              "\"HUMAN_PRESENCE\":{\"topology\":\"LOCAL\",\"freshness_ms\":%u,"
@@ -25,8 +26,8 @@ static const char* plan2(unsigned co_ms, unsigned hp_ms, const char* hp_method) 
 static const char* plan1(const char* freshness_ms) {
     static char plan[MAX_CHALLENGE_LENGTH];
     snprintf(plan, sizeof(plan),
-             "{\"requiredChecks\":[\"CO_LOCATION\"],\"verificationPlan\":{"
-             "\"CO_LOCATION\":{\"topology\":\"MUTUAL\",%s\"selectedMethod\":{"
+             "{\"requiredChecks\":[\"PROXIMITY\"],\"verificationPlan\":{"
+             "\"PROXIMITY\":{\"topology\":\"MUTUAL\",%s\"selectedMethod\":{"
              "\"method\":\"UWB\",\"parameters\":{}}}}}",
              freshness_ms);
     return plan;
@@ -65,7 +66,7 @@ static int broken_clock(uint64_t* now) {
 static void plan_tests(void) {
     freshness_plan p;
     assert(freshness_plan_parse(plan2(10000, 1000, "CAMERA"), &p) == 0);
-    assert(p.count == 2 && !strcmp(p.checks[0].check, "CO_LOCATION") &&
+    assert(p.count == 2 && !strcmp(p.checks[0].check, "PROXIMITY") &&
            !strcmp(p.checks[0].method, "UWB") &&
            p.checks[0].freshness_ms == 10000 &&
            !strcmp(p.checks[1].method, "CAMERA") &&
@@ -95,7 +96,7 @@ static void plan_tests(void) {
         "[]",
         "{\"verificationPlan\":{}}",
         /* required but no entry */
-        "{\"requiredChecks\":[\"CO_LOCATION\"],\"verificationPlan\":{}}",
+        "{\"requiredChecks\":[\"PROXIMITY\"],\"verificationPlan\":{}}",
         /* required twice */
         "{\"requiredChecks\":[\"X\",\"X\"],\"verificationPlan\":{\"X\":{"
         "\"freshness_ms\":1,\"selectedMethod\":{\"method\":\"UWB\"}}}}",
@@ -112,14 +113,14 @@ static void plan_tests(void) {
         assert(freshness_plan_parse(bad_plans[i], &p) == -1);
 }
 
-/* Evaluates RETRIEVE_ITEM under `k` with CO_LOCATION evidence `co` and,
+/* Evaluates RETRIEVE_ITEM under `k` with PROXIMITY evidence `co` and,
  * when given, HUMAN_PRESENCE evidence `hp`. */
 static gate_decision judge(const session_key_t* k, const physical_evidence* co,
                            const physical_evidence* hp, uint64_t now,
                            gate_report* r) {
     action_evidence e;
     assert(action_evidence_init(&e, "RETRIEVE_ITEM", k) == 0);
-    if (co) assert(action_evidence_record(&e, "CO_LOCATION", "UWB", co) == 0);
+    if (co) assert(action_evidence_record(&e, "PROXIMITY", "UWB", co) == 0);
     if (hp)
         assert(action_evidence_record(&e, "HUMAN_PRESENCE", "CAMERA", hp) == 0);
     return action_gate_evaluate(k, "RETRIEVE_ITEM", &e, now, r);
@@ -176,7 +177,7 @@ static void decision_tests(void) {
     /* Evidence from another method than the plan selects does not count. */
     action_evidence e;
     assert(action_evidence_init(&e, "RETRIEVE_ITEM", &k) == 0);
-    assert(action_evidence_record(&e, "CO_LOCATION", "WIFI_RSSI", &co) == 0);
+    assert(action_evidence_record(&e, "PROXIMITY", "WIFI_RSSI", &co) == 0);
     assert(action_evidence_record(&e, "HUMAN_PRESENCE", "CAMERA", &hp) == 0);
     assert(action_gate_evaluate(&k, "RETRIEVE_ITEM", &e, now, &r) ==
            GATE_MISSING_EVIDENCE);
@@ -186,7 +187,7 @@ static void decision_tests(void) {
     session_key_t dummy = key_with(plan2(10000, 1000, "DUMMY"), 7);
     assert(action_evidence_init(&e, "RETRIEVE_ITEM", &dummy) == 0);
     assert(action_evidence_record(&e, "HUMAN_PRESENCE", "DUMMY", &hp) == -1);
-    assert(action_evidence_record(&e, "CO_LOCATION", "UWB", &co) == 0);
+    assert(action_evidence_record(&e, "PROXIMITY", "UWB", &co) == 0);
     assert(action_gate_evaluate(&dummy, "RETRIEVE_ITEM", &e, now, &r) ==
            GATE_MISSING_EVIDENCE);
 
@@ -200,7 +201,7 @@ static void decision_tests(void) {
     /* A malformed plan or bound never becomes "no checks". */
     session_key_t broken = key_with(plan1("\"freshness_ms\":0,"), 7);
     assert(action_evidence_init(&e, "RETRIEVE_ITEM", &broken) == 0);
-    assert(action_evidence_record(&e, "CO_LOCATION", "UWB", &co) == 0);
+    assert(action_evidence_record(&e, "PROXIMITY", "UWB", &co) == 0);
     assert(action_gate_evaluate(&broken, "RETRIEVE_ITEM", &e, now, &r) ==
            GATE_INVALID_PLAN);
 
@@ -216,7 +217,7 @@ static void context_tests(void) {
     uint64_t now = T0 + 2000;
     action_evidence e;
     assert(action_evidence_init(&e, "RETRIEVE_ITEM", &k) == 0);
-    assert(action_evidence_record(&e, "CO_LOCATION", "UWB", &co) == 0);
+    assert(action_evidence_record(&e, "PROXIMITY", "UWB", &co) == 0);
     assert(action_evidence_record(&e, "HUMAN_PRESENCE", "CAMERA", &hp) == 0);
     assert(action_gate_evaluate(&k, "RETRIEVE_ITEM", &e, now, NULL) ==
            GATE_ALLOW);
@@ -234,16 +235,16 @@ static void context_tests(void) {
 
     /* Re-verification: the earlier PASS is gone before the rerun, so a
      * failed or interrupted rerun cannot leave it behind. */
-    action_evidence_invalidate(&e, "CO_LOCATION");
+    action_evidence_invalidate(&e, "PROXIMITY");
     assert(action_gate_evaluate(&k, "RETRIEVE_ITEM", &e, now, NULL) ==
            GATE_MISSING_EVIDENCE);
     physical_evidence failed = passing(T0 + 500);
     failed.local_pass = 0;
-    assert(action_evidence_record(&e, "CO_LOCATION", "UWB", &failed) == 0);
+    assert(action_evidence_record(&e, "PROXIMITY", "UWB", &failed) == 0);
     assert(action_gate_evaluate(&k, "RETRIEVE_ITEM", &e, now, NULL) ==
            GATE_CHECK_FAILED);
     /* Recording again replaces, never accumulates. */
-    assert(action_evidence_record(&e, "CO_LOCATION", "UWB", &co) == 0);
+    assert(action_evidence_record(&e, "PROXIMITY", "UWB", &co) == 0);
     assert(e.count == 2);
     assert(action_gate_evaluate(&k, "RETRIEVE_ITEM", &e, now, NULL) ==
            GATE_ALLOW);
@@ -254,7 +255,7 @@ static void run_tests(void) {
     physical_evidence co = passing(T0);
     action_evidence e;
     assert(action_evidence_init(&e, "RETRIEVE_ITEM", &k) == 0);
-    assert(action_evidence_record(&e, "CO_LOCATION", "UWB", &co) == 0);
+    assert(action_evidence_record(&e, "PROXIMITY", "UWB", &co) == 0);
     gate_report r;
 
     /* ALLOW starts the action exactly once, at the gate's own time. */
@@ -264,8 +265,8 @@ static void run_tests(void) {
                            &r) == GATE_ALLOW);
     assert(started == 1 && r.now_us == fake_now);
 
-    /* Any delay before the gate (e.g. --action-test-delay-ms) counts
-     * toward the age: one microsecond later it never starts. */
+    /* Any delay before the gate counts toward the age: one microsecond later
+     * it never starts. */
     started = 0;
     fake_now = T0 + 1000001;
     assert(action_gate_run(&k, "RETRIEVE_ITEM", &e, fake_clock, start, NULL,
@@ -282,7 +283,7 @@ static void run_tests(void) {
     assert(freshness_now_us(&a) == 0);
     co = passing(a);
     co.collection_completed_us = a;
-    assert(action_evidence_record(&e, "CO_LOCATION", "UWB", &co) == 0);
+    assert(action_evidence_record(&e, "PROXIMITY", "UWB", &co) == 0);
     assert(action_gate_run(&k, "RETRIEVE_ITEM", &e, NULL, start, NULL, &r) ==
            GATE_ALLOW);
     assert(started == 1);

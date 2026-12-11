@@ -28,8 +28,8 @@ typedef struct endpoint {
     air* air;
     struct endpoint* peer;
     int initiator, rc;
-    int8_t heard_as;          /* RSSI the peer measures of this side */
-    int wrong_key;            /* advertises tags under another key */
+    int8_t heard_as;             /* RSSI the peer measures of this side */
+    int wrong_key;               /* advertises tags under another key */
     const unsigned char* replay; /* advertises this tag instead */
     int fail_advertise;
     uint64_t first_sample_at;
@@ -91,8 +91,8 @@ static int scan_stop(void* ctx) {
 
 static void* run_endpoint(void* ctx) {
     endpoint* e = ctx;
-    ble_adv_radio radio = {e, advertise, stop_advertising, scan_begin,
-                           scan_next, scan_stop};
+    ble_adv_radio radio = {e,          advertise, stop_advertising,
+                           scan_begin, scan_next, scan_stop};
     e->rc = ble_adv_rssi_run(&e->session, &e->config, e->initiator, &radio,
                              &e->result);
     /* An aborting side must not leave its peer waiting on the socket. */
@@ -174,9 +174,11 @@ static void tag_tests(void) {
     memset(&k, 0, sizeof(k));
     memset(k.mac_key, 42, MAC_KEY_SIZE);
     k.mac_key_size = MAC_KEY_SIZE;
-    unsigned char n1[BLE_ADV_RSSI_NONCE_SIZE] = {1}, n2[BLE_ADV_RSSI_NONCE_SIZE] = {2};
+    unsigned char n1[BLE_ADV_RSSI_NONCE_SIZE] = {1},
+                  n2[BLE_ADV_RSSI_NONCE_SIZE] = {2};
     unsigned char a[BLE_ADV_RSSI_TAG_SIZE], b[BLE_ADV_RSSI_TAG_SIZE];
-    assert(ble_adv_rssi_tag(&k, 1, n1, a) == 0 && ble_adv_rssi_tag(&k, 1, n2, b) == 0);
+    assert(ble_adv_rssi_tag(&k, 1, n1, a) == 0 &&
+           ble_adv_rssi_tag(&k, 1, n2, b) == 0);
     assert(memcmp(a, b, sizeof(a))); /* per nonce */
     assert(ble_adv_rssi_tag(&k, 2, n1, b) == 0 && memcmp(a, b, sizeof(a)));
     assert(ble_adv_rssi_tag(&k, 3, n1, b) == -1);

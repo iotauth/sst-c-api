@@ -109,8 +109,8 @@ static int fira_command(uwb_cli* c, const char* app,
                         const uwb_range_session* s) {
     char vupper[3 * UWB_RANGE_VUPPER64_SIZE], cmd[160];
     for (int i = 0; i < UWB_RANGE_VUPPER64_SIZE; ++i)
-        snprintf(vupper + 3 * i, 4, "%02x%s", s->vupper64[i],
-                 i + 1 < UWB_RANGE_VUPPER64_SIZE ? ":" : "");
+        snprintf(vupper + 3 * i, sizeof(vupper) - 3 * i, "%02x%s",
+                 s->vupper64[i], i + 1 < UWB_RANGE_VUPPER64_SIZE ? ":" : "");
     snprintf(cmd, sizeof(cmd), FIRA_FMT, app, (unsigned)s->session_id, vupper);
     if (command(c, "stop")) return -1;
     for (int i = 0; i < START_RETRIES; ++i) {

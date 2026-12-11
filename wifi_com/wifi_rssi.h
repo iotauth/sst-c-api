@@ -4,10 +4,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* The radio side of the WIFI_RSSI CO_LOCATION check: a direct Wi-Fi link on
+/* The radio side of the WIFI_RSSI PROXIMITY check: a direct Wi-Fi link on
  * a USB dongle (wifi_link.sh), whose one peer -- the station on the AP, or
- * the AP on the station -- is the authenticated SST peer. Also used by the
- * standalone wifi_test, so it depends on nothing but libc. */
+ * the AP on the station -- is the authenticated SST peer. Depends on nothing
+ * but libc (portable unit test: tests/wifi_rssi_test.c). */
 
 /* What the driver last recorded about the one peer on the link. */
 typedef struct {
@@ -24,11 +24,6 @@ int wifi_station_parse(const char* dump, wifi_station_info* out);
  * lists no or several peers, so it never measures the wrong device.
  * @return 0, or -1. */
 int wifi_station_read(const char* iface, wifi_station_info* out);
-
-/* RSSI (dBm) of the last frame from the one peer on `iface`. Note the value
- * is cached by the driver: on an idle link it can be arbitrarily old.
- * @return 0, or -1. */
-int wifi_rssi_read(const char* iface, int8_t* rssi);
 
 /* Sends one ICMP echo request to `peer_ip` out of `iface` (ping -c 1 -W 1),
  * so the peer answers with a frame. @return 0 when a reply came, else -1. */

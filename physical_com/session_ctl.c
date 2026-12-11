@@ -48,6 +48,8 @@ int session_ctl_timeout_set(int sock, unsigned ms, session_ctl_timeout* t) {
     socklen_t len = sizeof(t->previous);
     t->saved =
         getsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &t->previous, &len) == 0;
+    /* Never leave a short bound on the socket that cannot be undone. */
+    if (!t->saved) return -1;
     struct timeval tv = {(time_t)(ms / 1000),
                          (suseconds_t)((ms % 1000) * 1000)};
     return setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) ? -1 : 0;

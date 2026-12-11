@@ -1,8 +1,8 @@
 // SST handshake (SKEY_HANDSHAKE_1/2/3) carried over ultrasound via ggwave,
 // instead of a TCP socket. Linux/ALSA/ggwave only.
 //
-// Compilation (from ultrasonic_com/):
-//   gcc -I../.. ggwave_sst_handshake.c ... -lasound -lggwave
+// Built into robot/locker by examples/physical_presence/CMakeLists.txt
+// (HAVE_GGWAVE_TRANSPORT) on Linux with ALSA and the ggwave sources.
 
 #include "ggwave_sst_handshake.h"
 
@@ -19,7 +19,7 @@
 
 #define GGWAVE_SAMPLE_RATE 48000
 #define GGWAVE_CHANNELS 1
-#define GGWAVE_TARGET_BIN 224   // centered at 10.5KHz, same as echo_protocol.c
+#define GGWAVE_TARGET_BIN 224   // centered at 10.5KHz
 #define GGWAVE_MAX_PAYLOAD 140  // hard cap of GGWAVE_PROTOCOL_ULTRASOUND_FAST
 
 static void setup_ggwave_freq(void) {
@@ -72,6 +72,7 @@ static int ggwave_tx_buf(ggwave_Instance instance, snd_pcm_t* spk,
         return -1;
     }
     char* waveform = (char*)malloc(buffer_size_bytes);
+    if (waveform == NULL) return -1;
     ggwave_encode(instance, (const char*)buf, len,
                   GGWAVE_PROTOCOL_ULTRASOUND_FAST, 100, waveform, 0);
 
@@ -114,6 +115,7 @@ static int ggwave_rx_buf(ggwave_Instance instance, snd_pcm_t* mic,
                          double timeout_sec) {
     int frames_to_read = 1024;
     char* buffer = (char*)malloc(frames_to_read * 2);
+    if (buffer == NULL) return -1;
     struct timeval loop_start, now;
     gettimeofday(&loop_start, NULL);
 
@@ -237,11 +239,11 @@ SST_session_ctx_t* secure_connect_to_server_via_ggwave(session_key_t* s_key,
     free(hs3);
 
     update_validity(s_key);
-    SST_session_ctx_t* session_ctx = malloc(sizeof(SST_session_ctx_t));
-    session_ctx->sock = -1;
-    session_ctx->sent_seq_num = 0;
-    session_ctx->received_seq_num = 0;
-    memcpy(&session_ctx->s_key, s_key, sizeof(session_key_t));
+    SST_session_ctx_t* session_ctx = calloc(1, sizeof(*session_ctx));
+    if (session_ctx != NULL) {
+        session_ctx->sock = -1;
+        memcpy(&session_ctx->s_key, s_key, sizeof(session_key_t));
+    }
 
     snd_pcm_close(mic);
     snd_pcm_close(spk);
@@ -334,8 +336,7 @@ SST_session_ctx_t* server_secure_comm_setup_via_ggwave(
     HS_nonce_t hs;
     parse_handshake(decrypted, &hs);
     free(decrypted);
-    if (strncmp((const char*)hs.reply_nonce, (const char*)server_nonce,
-                HS_NONCE_SIZE) != 0) {
+    if (memcmp(hs.reply_nonce, server_nonce, HS_NONCE_SIZE) != 0) {
         SST_print_error(
             "GGWAVE handshake: peer NOT verified, nonce did NOT match.");
         return NULL;
@@ -343,11 +344,11 @@ SST_session_ctx_t* server_secure_comm_setup_via_ggwave(
     SST_print_log("GGWAVE handshake: peer authenticated, nonce matched!");
 
     update_validity(s_key);
-    SST_session_ctx_t* session_ctx = malloc(sizeof(SST_session_ctx_t));
-    session_ctx->sock = -1;
-    session_ctx->sent_seq_num = 0;
-    session_ctx->received_seq_num = 0;
-    memcpy(&session_ctx->s_key, s_key, sizeof(session_key_t));
+    SST_session_ctx_t* session_ctx = calloc(1, sizeof(*session_ctx));
+    if (session_ctx != NULL) {
+        session_ctx->sock = -1;
+        memcpy(&session_ctx->s_key, s_key, sizeof(session_key_t));
+    }
 
     snd_pcm_close(mic);
     snd_pcm_close(spk);

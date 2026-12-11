@@ -36,7 +36,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND ASOUND_LIB AND EXISTS ${GGWAVE_SRC_DIR
   message(STATUS "ggwave/ALSA found: building --comm_type ultrasound support.")
   add_subdirectory(${GGWAVE_SRC_DIR} ${CMAKE_BINARY_DIR}/ggwave-build)
   foreach(target robot locker)
-    # The handshake transport, plus the acoustic I/O for the CO_LOCATION
+    # The handshake transport, plus the acoustic I/O for the PROXIMITY
     # keyed echo (whose protocol logic lives in sst-c-api).
     target_sources(${target} PRIVATE ../../ultrasonic_com/ggwave_sst_handshake.c
                                      ../../ultrasonic_com/ultrasonic_audio.c)
@@ -47,12 +47,12 @@ else()
   message(STATUS "ggwave/ALSA not found (or not on Linux): --comm_type ultrasound will report as unsupported.")
 endif()
 
-# Ambient-audio (Sound-Proof-inspired) CO_LOCATION check. Its protocol logic
+# Ambient-audio (Sound-Proof-inspired) SHARED_ACOUSTIC_ENVIRONMENT check. Its protocol logic
 # lives in sst-c-api; this adds the device layer, which captures with ALSA
 # `arecord` and compares with the Python ambient_audio tool, both invoked at
 # run time (no link-time dependency). Linux only.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  message(STATUS "Building AMBIENT_AUDIO CO_LOCATION support (needs arecord + python ambient_audio at run time).")
+  message(STATUS "Building AMBIENT_AUDIO support (needs arecord + python ambient_audio at run time).")
   foreach(target robot locker)
     target_sources(${target} PRIVATE ../../ambient_audio_com/ambient_audio_device.c)
     target_compile_definitions(${target} PRIVATE HAVE_AMBIENT_AUDIO)
@@ -63,8 +63,9 @@ endif()
 
 # Optional pigpio-based IR handshake transport (Linux only, direct GPIO
 # access, and requires root at runtime). pigpio is not an apt package on
-# current Raspberry Pi OS -- see ../../ir_com/run_ir_test.sh for install
-# steps.
+# current Raspberry Pi OS; install it from source:
+#   git clone https://github.com/joan2937/pigpio.git
+#   cd pigpio && make && sudo make install
 find_library(PIGPIO_LIB pigpio)
 set(IR_SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../ir_com)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND PIGPIO_LIB AND EXISTS ${IR_SRC_DIR}/ir_sst_handshake.c)
@@ -93,7 +94,7 @@ else()
 endif()
 
 # Optional BlueZ-based Bluetooth LE handshake transport and the BLE RSSI
-# CO_LOCATION check over it (Linux only, libbluetooth-dev installed, and
+# PROXIMITY check over it (Linux only, libbluetooth-dev installed, and
 # requires root at runtime for advertising and raw HCI commands). The RSSI
 # check's protocol logic lives in sst-c-api; this adds the radio side.
 find_library(BLUETOOTH_LIB bluetooth)

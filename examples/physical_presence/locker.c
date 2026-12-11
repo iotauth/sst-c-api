@@ -67,14 +67,6 @@ static int accept_tcp_connection(int port, int* serv_sock) {
     return clnt_sock;
 }
 
-/* First-contact callback for the own-channel transports (IR/LiFi/Bluetooth):
- * marks the locker's peer-handshake start when the peer is first detected, so
- * its handshake interval excludes the idle wait -- matching the TCP branch. */
-static void bench_mark_first_contact(void* b) {
-    benchmark_trace* bt = (benchmark_trace*)b;
-    bench_mark(bt, &bt->peer_handshake_start_us);
-}
-
 int main(int argc, char* argv[]) {
     const int PORT_NUM = 21100;
     physical_options opts;
@@ -97,9 +89,6 @@ int main(int argc, char* argv[]) {
     if (ctx == NULL) {
         SST_print_error_exit("init_SST() failed.");
     }
-    benchmark_trace bench;
-    physical_benchmark_init(&bench, &opts, ctx, 0);
-    bench_arm(&bench);
 
     // Show this locker's own ID as a QR on the framebuffer, so the robot's
     // camera can scan it to discover the target before requesting the session.
@@ -115,22 +104,12 @@ int main(int argc, char* argv[]) {
     /* Wi-Fi is the TCP handshake over the direct link: the listener accepts
      * on every interface, and the WIFI_RSSI check later confirms the session
      * arrived over the Wi-Fi link. */
-    /* Other transports accept inside their handshake call, so their
-     * handshake time cannot be separated from waiting for the robot. */
-    bench_stage(&bench, "accept_and_peer_handshake");
     if (strcmp(comm_type, "tcp") == 0 || strcmp(comm_type, "wifi") == 0) {
-        bench_stage(&bench, "accept");
         clnt_sock = accept_tcp_connection(PORT_NUM, &serv_sock);
         if (clnt_sock == -1) {
             SST_print_error_exit("Failed accept_tcp_connection().");
         }
-        /* The Locker's handshake interval starts once the connection is
-         * accepted: it excludes waiting for the robot to show up, and
-         * includes this side's session-key lookup with Auth. */
-        bench_stage(&bench, "peer_handshake");
-        bench_mark(&bench, &bench.peer_handshake_start_us);
         session_ctx = server_secure_comm_setup(ctx, clnt_sock, s_key_list);
-        bench_mark(&bench, &bench.peer_handshake_end_us);
         if (session_ctx == NULL) {
             SST_print_error_exit("Failed server_secure_comm_setup().");
         }
@@ -152,10 +131,7 @@ int main(int argc, char* argv[]) {
 #endif
     } else if (strcmp(comm_type, "ir") == 0) {
 #ifdef HAVE_IR_TRANSPORT
-        bench_stage(&bench, "peer_handshake");
-        session_ctx = server_secure_comm_setup_via_ir(
-            ctx, s_key_list, bench_mark_first_contact, &bench);
-        bench_mark(&bench, &bench.peer_handshake_end_us);
+        session_ctx = server_secure_comm_setup_via_ir(ctx, s_key_list);
         if (session_ctx == NULL) {
             SST_print_error_exit("Failed server_secure_comm_setup_via_ir().");
         }
@@ -169,10 +145,7 @@ int main(int argc, char* argv[]) {
 #endif
     } else if (strcmp(comm_type, "lifi") == 0) {
 #ifdef HAVE_LIFI_TRANSPORT
-        bench_stage(&bench, "peer_handshake");
-        session_ctx = server_secure_comm_setup_via_lifi(
-            ctx, s_key_list, bench_mark_first_contact, &bench);
-        bench_mark(&bench, &bench.peer_handshake_end_us);
+        session_ctx = server_secure_comm_setup_via_lifi(ctx, s_key_list);
         if (session_ctx == NULL) {
             SST_print_error_exit("Failed server_secure_comm_setup_via_lifi().");
         }
@@ -186,10 +159,7 @@ int main(int argc, char* argv[]) {
 #endif
     } else if (strcmp(comm_type, "bluetooth") == 0) {
 #ifdef HAVE_BT_TRANSPORT
-        bench_stage(&bench, "peer_handshake");
-        session_ctx = server_secure_comm_setup_via_bt(
-            ctx, s_key_list, bench_mark_first_contact, &bench);
-        bench_mark(&bench, &bench.peer_handshake_end_us);
+        session_ctx = server_secure_comm_setup_via_bt(ctx, s_key_list);
         if (session_ctx == NULL) {
             SST_print_error_exit("Failed server_secure_comm_setup_via_bt().");
         }
@@ -213,14 +183,8 @@ int main(int argc, char* argv[]) {
                              &session_ctx->s_key)) {
         SST_print_error_exit("Failed to start LOCKER_OPEN evidence.");
     }
-    bench.key = &session_ctx->s_key;
-    bench.evidence = &open_evidence;
     opts.co.local_name = ctx->config.name;
     opts.co.expected_peer = NULL;
-    if (bench.enabled) {
-        opts.co.observations = bench.observations;
-        opts.co.observations_size = sizeof(bench.observations);
-    }
 
     // After the handshake, start the Auth-provisioned measurement Wi-Fi AP,
     // signal the robot over the session, and accept its measurement socket
@@ -231,16 +195,13 @@ int main(int argc, char* argv[]) {
     }
     // BLE_RSSI with timing: advertise/accept the separate BLE L2CAP measurement
     // link and signal the robot (separate from the TCP handshake/control).
-    if (physical_requires_ble_timing(&opts) &&
+    if (physical_requires_ble_timing(&opts, session_ctx->s_key.challenge) &&
         physical_ble_measure_setup_locker(&opts, session_ctx)) {
         SST_print_error_exit("Failed to set up the BLE measurement link.");
     }
 
-    bench_stage(&bench, "cooperative_verification");
-    bench_mark(&bench, &bench.cooperative_start_us);
     int co_passed =
-        verify_cooperative(session_ctx, 0, &opts.co, &open_evidence, &bench);
-    bench_mark(&bench, &bench.cooperative_end_us);
+        verify_cooperative(session_ctx, 0, &opts.co, &open_evidence);
     physical_wifi_measure_cleanup(&opts);
     physical_ble_measure_cleanup(&opts);
     if (!co_passed) {
@@ -249,42 +210,19 @@ int main(int argc, char* argv[]) {
     // Target-local verification: the locker owns the thermometer (ESP32 on its
     // USB serial), so it enforces TEMPERATURE_CHECK itself before opening. Auth
     // provisions the threshold in the plan but keeps it out of requiredChecks,
-    // so this does not burden the sensor-less requester. Fail-closed.
-    // The benchmark times each single-device check; the analyzer reads these
-    // only from the single-device (S0) configuration, where they are required.
-    bench_stage(&bench, "single_device_verification");
-    int bench_temp = bench_check_begin(&bench, "TEMPERATURE_CHECK",
-                                       "THERMOMETER", "single_device");
-    int temp_ok = verify_temperature_local(session_ctx->s_key.challenge,
-                                           opts.temp_dev);
-    bench_check_end(&bench, bench_temp, 1, temp_ok);
-    if (!temp_ok) {
+    // so this does not burden the sensor-less requester. Fail-closed. The
+    // same holds for HUMIDITY_CHECK (same ESP32 stream).
+    if (!verify_temperature_local(session_ctx->s_key.challenge,
+                                  opts.temp_dev)) {
         SST_print_error_exit(
             "LOCKER_OPEN denied: temperature local verification failed.");
     }
-    int bench_hum =
-        bench_check_begin(&bench, "HUMIDITY_CHECK", "HUMIDITY", "single_device");
-    int hum_ok =
-        verify_humidity_local(session_ctx->s_key.challenge, opts.temp_dev);
-    bench_check_end(&bench, bench_hum, 1, hum_ok);
-    if (!hum_ok) {
+    if (!verify_humidity_local(session_ctx->s_key.challenge, opts.temp_dev)) {
         SST_print_error_exit(
             "LOCKER_OPEN denied: humidity local verification failed.");
     }
 
-    bench_stage(&bench, "action_gate");
-    gate_decision decision = physical_action_gate(
-        &opts, &session_ctx->s_key, "LOCKER_OPEN", &open_evidence, &bench);
-    if (bench.enabled) {
-        bench.stage = NULL;
-        int written = bench_write(&bench);
-        free_session_ctx(session_ctx);
-        free_session_key_list_t(s_key_list);
-        if (clnt_sock != -1) close(clnt_sock);
-        if (serv_sock != -1) close(serv_sock);
-        free_SST_ctx_t(ctx);
-        return written ? 4 : decision == GATE_ALLOW ? 0 : 3;
-    }
+    physical_action_gate(&session_ctx->s_key, "LOCKER_OPEN", &open_evidence);
 
     if (session_ctx != NULL && physical_options_has_socket(&opts)) {
         pthread_t thread;

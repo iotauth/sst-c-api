@@ -27,7 +27,7 @@ typedef struct {
     ultrasonic_echo_config config;
     mock_audio audio;
     int initiator, rc;
-    unsigned delay_ms;
+    unsigned delay_ms; /* delays this side's acoustic answer */
     ultrasonic_echo_result result;
 } endpoint;
 
@@ -59,6 +59,7 @@ static int tx(void* ctx, const unsigned char* buf, unsigned len) {
     memcpy(m->played, out, len);
     m->played_count++;
     if (m->fail_tx) return -1;
+    if (e->delay_ms) usleep(e->delay_ms * 1000u);
     if (!m->silent) assert(send(m->air, out, len, 0) == (ssize_t)len);
     if (m->shutdown_after_tx) shutdown(e->session.sock, SHUT_RDWR);
     return 0;
@@ -76,7 +77,7 @@ static void* run_endpoint(void* ctx) {
     endpoint* e = ctx;
     ultrasonic_echo_audio io = {e, rx_begin_e, rx_until_e, tx};
     e->rc = ultrasonic_echo_run(&e->session, &e->config, e->initiator, &io,
-                                e->delay_ms, &e->result);
+                                &e->result);
     /* An aborting side must not leave its peer waiting on TCP. */
     if (e->rc < 0) shutdown(e->session.sock, SHUT_RDWR);
     return NULL;

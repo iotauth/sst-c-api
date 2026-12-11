@@ -41,15 +41,15 @@ static int device_record(void* ctx, uint64_t start_realtime_us,
     struct timespec target = {
         .tv_sec = (time_t)(start_realtime_us / 1000000u),
         .tv_nsec = (long)((start_realtime_us % 1000000u) * 1000u)};
-    while (clock_nanosleep(CLOCK_REALTIME, TIMER_ABSTIME, &target, NULL) == EINTR)
-        ;
+    while (clock_nanosleep(CLOCK_REALTIME, TIMER_ABSTIME, &target, NULL) ==
+           EINTR);
     *observed_not_before_us = ambient_audio_now_us();
-    unsigned seconds = duration_ms / 1000u;
-    if (seconds == 0) seconds = 1;
+    /* -s counts samples, so recording_ms is not rounded to whole seconds. */
+    unsigned samples = duration_ms * (AMBIENT_RATE / 1000u);
     char cmd[256];
     snprintf(cmd, sizeof(cmd),
-             "arecord -D %s -f S16_LE -c 1 -r %d -d %u -t wav %s 2>/dev/null",
-             d->mic, AMBIENT_RATE, seconds, out_path);
+             "arecord -D %s -f S16_LE -c 1 -r %d -s %u -t wav %s 2>/dev/null",
+             d->mic, AMBIENT_RATE, samples, out_path);
     int rc = system(cmd);
     if (rc != 0) {
         SST_print_error("Ambient audio: arecord failed (device %s).", d->mic);
@@ -61,9 +61,11 @@ static int device_record(void* ctx, uint64_t start_realtime_us,
 /* Runs the Python compare tool and reads its single result line:
  * "<score_milli> <valid> <accepted> <a_power_dbfs> <b_power_dbfs>". */
 static int device_compare(void* ctx, const char* local_path,
-                          const char* peer_path, const ambient_audio_config* cfg,
-                          int* similarity_milli, int* inputs_valid, int* accepted,
-                          int* local_power_dbfs, int* peer_power_dbfs) {
+                          const char* peer_path,
+                          const ambient_audio_config* cfg,
+                          int* similarity_milli, int* inputs_valid,
+                          int* accepted, int* local_power_dbfs,
+                          int* peer_power_dbfs) {
     ambient_audio_device* d = ctx;
     char cmd[512];
     snprintf(cmd, sizeof(cmd),
@@ -83,9 +85,10 @@ static int device_compare(void* ctx, const char* local_path,
         fscanf(p, "%d %d %d %d %d", &score, &valid, &acc, &ap, &bp) == 5;
     int status = pclose(p);
     if (!parsed || status != 0) {
-        SST_print_error("Ambient audio: compare tool did not return a result "
-                        "(status %d).",
-                        status);
+        SST_print_error(
+            "Ambient audio: compare tool did not return a result "
+            "(status %d).",
+            status);
         return -1;
     }
     *similarity_milli = score;

@@ -1,4 +1,4 @@
-/* Reads the ULTRASOUND CO_LOCATION method from Auth's verification plan
+/* Reads the ULTRASOUND PROXIMITY method from Auth's verification plan
  * (see physical_com/plan_json.h). */
 #include "../physical_com/plan_json.h"
 #include "ultrasonic_echo.h"

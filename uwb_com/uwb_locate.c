@@ -27,8 +27,8 @@ int uwb_locate_config_valid(const uwb_locate_config* c) {
 
 static int coord(const plan_json* j, int object, const char* name, int* out) {
     long v;
-    if (plan_json_int(j, plan_json_field(j, object, name), -UWB_LOCATE_COORD_LIMIT,
-                      UWB_LOCATE_COORD_LIMIT, &v))
+    if (plan_json_int(j, plan_json_field(j, object, name),
+                      -UWB_LOCATE_COORD_LIMIT, UWB_LOCATE_COORD_LIMIT, &v))
         return -1;
     *out = (int)v;
     return 0;
@@ -107,8 +107,8 @@ int uwb_locate_trilaterate(const uwb_locate_config* c, const int* dist_cm,
     for (int i = 1; i < c->n_anchors; ++i) {
         double xi = c->anchor_x_cm[i], yi = c->anchor_y_cm[i], di = dist_cm[i];
         double ax = 2 * (xi - x0), ay = 2 * (yi - y0);
-        double bi = (xi * xi - x0 * x0) + (yi * yi - y0 * y0) -
-                    (di * di - d0 * d0);
+        double bi =
+            (xi * xi - x0 * x0) + (yi * yi - y0 * y0) - (di * di - d0 * d0);
         a11 += ax * ax;
         a12 += ax * ay;
         a22 += ay * ay;
@@ -116,9 +116,18 @@ int uwb_locate_trilaterate(const uwb_locate_config* c, const int* dist_cm,
         b2 += ay * bi;
     }
     double det = a11 * a22 - a12 * a12;
-    if (fabs(det) < 1e-6) return -1; /* anchors collinear/coincident */
+    /* Collinear/coincident anchors make A^T A singular. The test is relative
+     * to its scale: with coordinates near UWB_LOCATE_COORD_LIMIT the terms
+     * are ~1e20, and rounding alone leaves |det| far above any fixed
+     * epsilon. */
+    if (!(fabs(det) > 1e-9 * a11 * a22)) return -1;
     double x = (a22 * b1 - a12 * b2) / det;
     double y = (-a12 * b1 + a11 * b2) / det;
+    /* A solution this far out means inconsistent (or forged) ranges, not a
+     * position to judge; it also could not be cast to int. */
+    if (!isfinite(x) || !isfinite(y) || fabs(x) > UWB_LOCATE_SOLVE_LIMIT ||
+        fabs(y) > UWB_LOCATE_SOLVE_LIMIT)
+        return -1;
     *x_cm = (int)lround(x);
     *y_cm = (int)lround(y);
     return 0;
@@ -266,8 +275,8 @@ int uwb_locate_run_anchors(SST_session_ctx_t* session,
         }
         if (n == (int)c->samples) {
             qsort(dist, (size_t)n, sizeof(*dist), cmp_int);
-            r->dist_cm[i] = n % 2 ? dist[n / 2]
-                                  : (dist[n / 2 - 1] + dist[n / 2]) / 2;
+            r->dist_cm[i] =
+                n % 2 ? dist[n / 2] : (dist[n / 2 - 1] + dist[n / 2]) / 2;
             r->ranged[i] = 1;
         } else {
             all_ranged = 0;
@@ -278,9 +287,10 @@ int uwb_locate_run_anchors(SST_session_ctx_t* session,
     if (all_ranged &&
         uwb_locate_trilaterate(c, r->dist_cm, &r->x_cm, &r->y_cm) == 0) {
         r->solved = 1;
-        double dx = r->x_cm - c->expected_x_cm, dy = r->y_cm - c->expected_y_cm;
-        r->error_cm = (int)lround(sqrt(dx * dx + dy * dy));
-        r->local_pass = r->error_cm <= (int)c->tolerance_cm;
+        double error = hypot((double)r->x_cm - c->expected_x_cm,
+                             (double)r->y_cm - c->expected_y_cm);
+        r->error_cm = (int)lround(error);
+        r->local_pass = error <= c->tolerance_cm;
     }
     unsigned char body[1 + 4 + 4 + 4] = {(unsigned char)r->local_pass};
     put_i32(body + 1, r->x_cm);

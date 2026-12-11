@@ -27,7 +27,8 @@ static int plan_grants_capability(const char* challenge, const char* role,
 }
 
 /* Captures one frame and decodes a QR, writing the payload to `out`. Retries a
- * few times, since a single frame can miss. @return 0 on success, -1 on error. */
+ * few times, since a single frame can miss. @return 0 on success, -1 on error.
+ */
 static int qr_scan_entity_id(char* out, size_t n) {
     for (int attempt = 1; attempt <= 3; ++attempt) {
         if (system("rpicam-jpeg -o /tmp/robot_qr.jpg -t 1500 --width 1640 "
@@ -60,11 +61,13 @@ static int qr_scan_entity_id(char* out, size_t n) {
  * @return 0 when the viewer was launched, -1 on error. */
 static int qr_display_entity_id(const char* id) {
     char cmd[256];
-    /* Entity names are controlled config values (e.g. net1.locker1); still, keep
-     * this to simple identifier characters so it is safe inside the shell. */
+    /* Entity names are controlled config values (e.g. net1.locker1); still,
+     * keep this to simple identifier characters so it is safe inside the shell.
+     */
     if (!id || id[0] == '\0' ||
-        strspn(id, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-                   "0123456789._-") != strlen(id)) {
+        strspn(id,
+               "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+               "0123456789._-") != strlen(id)) {
         SST_print_error("QR display: refusing to render unexpected id '%s'.",
                         id ? id : "(null)");
         return -1;
@@ -81,8 +84,7 @@ static int qr_display_entity_id(const char* id) {
     system("sudo pkill -x fbi >/dev/null 2>&1");
     if (system("sudo setsid fbi -T 1 -d /dev/fb0 --noverbose "
                "/tmp/locker_qr.png </dev/null >/dev/null 2>&1 &") != 0) {
-        SST_print_error(
-            "QR display: fbi failed (framebuffer/VT permission?).");
+        SST_print_error("QR display: fbi failed (framebuffer/VT permission?).");
         return -1;
     }
     SST_print_log("QR display: showing '%s' on the framebuffer.", id);

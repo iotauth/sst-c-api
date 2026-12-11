@@ -5,7 +5,7 @@
 #include "../src/c_api.h"
 
 /* Mutual Hancke-Kuhn-style timed bit exchange, shared by the IR and LiFi
- * CO_LOCATION methods: the protocol is identical over both media; only the
+ * PROXIMITY methods: the protocol is identical over both media; only the
  * register-derivation label (domain separation) and the pacing differ, and
  * those come from an hk_medium. */
 #define HK_MAX_ROUNDS 128
@@ -21,7 +21,7 @@
 #define HK_READY_GUARD_US 2000
 
 typedef struct {
-    const char* method; /* the plan's CO_LOCATION method, e.g. "IR" */
+    const char* method; /* the plan's PROXIMITY method, e.g. "IR" */
     const char* name;   /* for logs, e.g. "IR" or "LiFi" */
     char label[8];      /* register-derivation label, not NUL-terminated */
     /* Pause between a response and the next challenge, outside the measured
@@ -71,7 +71,7 @@ typedef struct {
 
 int hk_config_valid(const hk_config* config);
 unsigned hk_required(const hk_config* config);
-/* 1: CO_LOCATION selects medium->method; 0: absent/not required or explicit
+/* 1: PROXIMITY selects medium->method; 0: absent/not required or explicit
  * DUMMY; -1: malformed, missing required check, unsupported method/config. */
 int hk_plan_config(const char* plan, const hk_medium* medium,
                    hk_config* config);

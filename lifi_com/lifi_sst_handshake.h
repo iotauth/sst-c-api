@@ -5,7 +5,7 @@
 #include "../src/c_api.h"
 
 // Wiring for both the LiFi handshake and lifi_hk_run_gpio(). Defaults (BCM
-// TX 23 / RX 22, LED active HIGH) are the wiring of every bench Pi. Call
+// TX 23 / RX 22, LED active HIGH) match the reference wiring. Call
 // before any LiFi function;
 // safe to skip to keep the defaults.
 // @param led_active_low Nonzero when the LED lights on GPIO LOW (KS0016
@@ -38,25 +38,14 @@ SST_session_ctx_t* secure_connect_to_server_via_lifi(session_key_t* s_key);
 // @param existing_s_key_list Session key cache, as in
 // server_secure_comm_setup().
 // @return Connected session_ctx, or NULL on failure.
-// on_first_contact (may be NULL) is invoked once the moment the peer's
-// handshake1 transmission is first detected (first start-of-frame sync) -- the
-// own-channel analogue of a TCP accept return, for benchmark handshake timing.
-// cb_ctx is passed opaquely to it.
 SST_session_ctx_t* server_secure_comm_setup_via_lifi(
-    SST_ctx_t* ctx, session_key_list_t* existing_s_key_list,
-    void (*on_first_contact)(void*), void* cb_ctx);
+    SST_ctx_t* ctx, session_key_list_t* existing_s_key_list);
 
-// Runs the LiFi CO_LOCATION check (physical_com/hk.h) over the GPIO wiring
+// Runs the LiFi PROXIMITY check (physical_com/hk.h) over the GPIO wiring
 // above. Invoke only after the authenticated SST handshake; initiator = the
 // handshake client. Requires root. @return as hk_run().
 //
-// When ctrl_tcp is nonzero and `session` is socket-backed (sock >= 0), the
-// HK preparation control messages (INIT/READY) travel over the authenticated
-// TCP session instead of the light link; only the timed rounds stay optical.
-// This is for the relay experiment, where the slow framed control messages do
-// not survive a relayed optical path. session may be NULL when ctrl_tcp is 0.
 int lifi_hk_run_gpio(const session_key_t* key, const hk_config* config,
-                     int initiator, hk_result* result,
-                     SST_session_ctx_t* session, int ctrl_tcp);
+                     int initiator, hk_result* result);
 
 #endif  // LIFI_SST_HANDSHAKE_H

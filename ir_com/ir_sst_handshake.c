@@ -2,15 +2,13 @@
 // pigpio-driven 38kHz bursts, instead of a TCP socket. Linux/pigpio only,
 // and requires root at runtime (pigpio needs direct GPIO access).
 //
-// Reuses the same TX_GPIO/RX_GPIO wiring and pulse-width encoding
-// (short/long/sync burst durations and their decode thresholds) as
-// ir_test.c's distance-bounding protocol, but frames a one-way,
-// variable-length byte stream (sync marker, then a 1-byte length header,
-// then that many payload bytes) instead of ir_test.c's fixed-round
-// challenge-response exchange.
+// Uses the same TX_GPIO/RX_GPIO wiring and pulse-width encoding
+// (short/long/sync burst durations and their decode thresholds) as the IR HK
+// rounds, and frames a one-way, variable-length byte stream (sync marker,
+// then a 1-byte length header, then that many payload bytes).
 //
-// Compilation (from ir_com/):
-//   gcc -I../.. ir_sst_handshake.c ... -lpigpio -lrt -lm -lpthread
+// Built into robot/locker by examples/physical_presence/CMakeLists.txt
+// (HAVE_IR_TRANSPORT) on Linux when pigpio is found.
 
 #include "ir_sst_handshake.h"
 
@@ -21,7 +19,6 @@
 #include <string.h>
 
 #include "../physical_com/hk.h"
-#include "../physical_com/session_ctl.h"
 #include "../src/c_common.h"
 #include "../src/c_crypto.h"
 #include "../src/c_secure_comm.h"
@@ -33,12 +30,9 @@
 #define IR_SYNC_THRESHOLD_US 1500  // pulse width > this = start-of-frame marker
 // Settle time before each pulse. Cheap 38kHz IR receiver modules have an
 // AGC/hold-time after a burst ends, so back-to-back pulses without this gap
-// would be missed or merged. Trying a smaller value than the original 50000
-// to see how low it can go on the real receivers before bits start getting
-// dropped/merged. Empirically tested on the real Robot/Locker pair: 10000
-// and 15000 failed outright (receiver never locked onto a frame), 20000
-// failed asymmetrically (Locker->Robot only), 25000 completed a full
-// handshake round trip reliably. Settled on 25000, half the original value.
+// would be missed or merged. 25 ms is the lowest value that completed a full
+// handshake reliably on the Robot/Locker pair (20 ms failed Locker->Robot
+// only; 10 and 15 ms never locked onto a frame).
 #define IR_INTER_BIT_GAP_US 25000
 #define IR_MAX_PAYLOAD 255  // fits in the 1-byte length header
 
@@ -46,8 +40,7 @@ static int wave_short = -1;  // bit 0 (300us burst)
 static int wave_long = -1;   // bit 1 (600us burst)
 static int wave_sync = -1;   // start-of-frame marker (2000us burst)
 
-// Builds a 38kHz carrier pulse wave of specified duration (us). Mirrors
-// ir_test.c's build_38khz_burst_wave().
+// Builds a 38kHz carrier pulse wave of specified duration (us).
 static int build_38khz_burst_wave(int gpio, int burst_us) {
     const int half_period_us = 13;  // approx 38.46 kHz
     int cycles = burst_us / (2 * half_period_us);
@@ -139,11 +132,9 @@ static int ir_tx_buf(const unsigned char* buf, int len) {
 // length (>0) on success, 0 on timeout waiting for a sync marker, -1 on a
 // framing error.
 static int ir_rx_buf(unsigned char* out_buf, int out_buf_size,
-                     double timeout_sec, void (*on_first)(void*),
-                     void* on_first_ctx) {
+                     double timeout_sec) {
     uint32_t loop_start = gpioTick();
 
-    int first_fired = 0;  /* fire on_first once, at the first start-of-frame sync */
     int have_sync = 0;
     int byte_val = 0, bit_count = 0;
     int expected_len = -1, received_bytes = 0;
@@ -166,12 +157,6 @@ static int ir_rx_buf(unsigned char* out_buf, int out_buf_size,
         uint32_t pulse_width = gpioTick() - rx_start_tick;
 
         if (pulse_width > IR_SYNC_THRESHOLD_US) {
-            /* First sync = the peer has begun transmitting handshake1: the
-             * locker's "first contact", analogous to a TCP accept return. */
-            if (on_first && !first_fired) {
-                on_first(on_first_ctx);
-                first_fired = 1;
-            }
             have_sync = 1;
             byte_val = 0;
             bit_count = 0;
@@ -225,8 +210,8 @@ SST_session_ctx_t* secure_connect_to_server_via_ir(session_key_t* s_key) {
 
     unsigned char hs2[256];
     int hs2_length = 0;
-    // At IR_INTER_BIT_GAP_US=50ms/bit, an 80-byte handshake2 (81 bytes with
-    // its length header, 648 bits) takes ~32s to transmit on its own -- so
+    // At IR_INTER_BIT_GAP_US=25ms/bit, an 80-byte handshake2 (81 bytes with
+    // its length header, 648 bits) takes ~16s to transmit on its own -- so
     // the wait here needs real headroom on top of that, not just a
     // "network RTT"-scale timeout.
     const double HS2_TIMEOUT_SEC = 60.0;
@@ -241,7 +226,7 @@ SST_session_ctx_t* secure_connect_to_server_via_ir(session_key_t* s_key) {
             ir_deinit();
             return NULL;
         }
-        hs2_length = ir_rx_buf(hs2, sizeof(hs2), HS2_TIMEOUT_SEC, NULL, NULL);
+        hs2_length = ir_rx_buf(hs2, sizeof(hs2), HS2_TIMEOUT_SEC);
         if (hs2_length > 0) {
             break;
         } else if (hs2_length < 0) {
@@ -280,19 +265,18 @@ SST_session_ctx_t* secure_connect_to_server_via_ir(session_key_t* s_key) {
     free(hs3);
 
     update_validity(s_key);
-    SST_session_ctx_t* session_ctx = malloc(sizeof(SST_session_ctx_t));
-    session_ctx->sock = -1;
-    session_ctx->sent_seq_num = 0;
-    session_ctx->received_seq_num = 0;
-    memcpy(&session_ctx->s_key, s_key, sizeof(session_key_t));
+    SST_session_ctx_t* session_ctx = calloc(1, sizeof(*session_ctx));
+    if (session_ctx != NULL) {
+        session_ctx->sock = -1;
+        memcpy(&session_ctx->s_key, s_key, sizeof(session_key_t));
+    }
 
     ir_deinit();
     return session_ctx;
 }
 
 SST_session_ctx_t* server_secure_comm_setup_via_ir(
-    SST_ctx_t* ctx, session_key_list_t* existing_s_key_list,
-    void (*on_first_contact)(void*), void* cb_ctx) {
+    SST_ctx_t* ctx, session_key_list_t* existing_s_key_list) {
     if (ir_init() < 0) {
         return NULL;
     }
@@ -301,7 +285,7 @@ SST_session_ctx_t* server_secure_comm_setup_via_ir(
     int hs1_length = 0;
     SST_print_log("IR handshake: listening for handshake1 (Ctrl+C to stop)...");
     while (hs1_length <= 0) {
-        hs1_length = ir_rx_buf(hs1, sizeof(hs1), 0, on_first_contact, cb_ctx);
+        hs1_length = ir_rx_buf(hs1, sizeof(hs1), 0);
         if (hs1_length < 0) {
             ir_deinit();
             return NULL;
@@ -347,8 +331,8 @@ SST_session_ctx_t* server_secure_comm_setup_via_ir(
     unsigned char hs3[256];
     // Same headroom reasoning as HS2_TIMEOUT_SEC in
     // secure_connect_to_server_via_ir(): an ~80-byte handshake3 alone takes
-    // ~32s to transmit at this bit rate.
-    int hs3_length = ir_rx_buf(hs3, sizeof(hs3), 60.0, NULL, NULL);
+    // ~16s to transmit at this bit rate.
+    int hs3_length = ir_rx_buf(hs3, sizeof(hs3), 60.0);
     if (hs3_length <= 0) {
         SST_print_error("IR handshake: no handshake3 received.");
         ir_deinit();
@@ -374,8 +358,7 @@ SST_session_ctx_t* server_secure_comm_setup_via_ir(
     HS_nonce_t hs;
     parse_handshake(decrypted, &hs);
     free(decrypted);
-    if (strncmp((const char*)hs.reply_nonce, (const char*)server_nonce,
-                HS_NONCE_SIZE) != 0) {
+    if (memcmp(hs.reply_nonce, server_nonce, HS_NONCE_SIZE) != 0) {
         SST_print_error(
             "IR handshake: peer NOT verified, nonce did NOT match.");
         ir_deinit();
@@ -384,11 +367,11 @@ SST_session_ctx_t* server_secure_comm_setup_via_ir(
     SST_print_log("IR handshake: peer authenticated, nonce matched!");
 
     update_validity(s_key);
-    SST_session_ctx_t* session_ctx = malloc(sizeof(SST_session_ctx_t));
-    session_ctx->sock = -1;
-    session_ctx->sent_seq_num = 0;
-    session_ctx->received_seq_num = 0;
-    memcpy(&session_ctx->s_key, s_key, sizeof(session_key_t));
+    SST_session_ctx_t* session_ctx = calloc(1, sizeof(*session_ctx));
+    if (session_ctx != NULL) {
+        session_ctx->sock = -1;
+        memcpy(&session_ctx->s_key, s_key, sizeof(session_key_t));
+    }
 
     ir_deinit();
     return session_ctx;
@@ -396,8 +379,8 @@ SST_session_ctx_t* server_secure_comm_setup_via_ir(
 
 /* The HK adapter shares the handshake's wiring and prebuilt pulse waves.
  * Slow controls use byte framing; rapid response bits deliberately bypass
- * the byte encoder's 50 ms settle delay. No logging/allocation/crypto in a
- * round. */
+ * the byte encoder's IR_INTER_BIT_GAP_US settle delay. No
+ * logging/allocation/crypto in a round. */
 static int hk_send_control(void* ctx, const unsigned char* p, unsigned n) {
     (void)ctx;
     gpioDelay(IR_INTER_BIT_GAP_US); /* Give peer time to enter frame RX. */
@@ -405,7 +388,7 @@ static int hk_send_control(void* ctx, const unsigned char* p, unsigned n) {
 }
 static int hk_recv_control(void* ctx, unsigned char* p, unsigned n) {
     (void)ctx;
-    return ir_rx_buf(p, (int)n, 120.0, NULL, NULL) == (int)n ? 0 : -1;
+    return ir_rx_buf(p, (int)n, 120.0) == (int)n ? 0 : -1;
 }
 static int hk_send_bit(void* ctx, unsigned char bit, uint32_t* end) {
     (void)ctx;
@@ -442,26 +425,11 @@ static void hk_pause(void* ctx, unsigned us) {
     (void)ctx;
     gpioDelay(us);
 }
-/* HK control over the TCP session (relay experiment); only the timed rounds
- * stay on IR. hk.c validates the message itself, so no prefix match here. */
-static int hk_send_control_tcp(void* ctx, const unsigned char* p, unsigned n) {
-    return session_ctl_send((SST_session_ctx_t*)ctx, p, n);
-}
-static int hk_recv_control_tcp(void* ctx, unsigned char* p, unsigned n) {
-    return session_ctl_recv((SST_session_ctx_t*)ctx, NULL, 0, p, n,
-                            "IR HK control");
-}
 int ir_hk_run_gpio(const session_key_t* key, const hk_config* config,
-                   int initiator, hk_result* result,
-                   SST_session_ctx_t* session, int ctrl_tcp) {
+                   int initiator, hk_result* result) {
     if (ir_init()) return -1;
     hk_io io = {NULL,        hk_send_control, hk_recv_control,
                 hk_send_bit, hk_recv_bit,     hk_pause};
-    if (ctrl_tcp && session && session->sock >= 0) {
-        io.ctx = session;
-        io.send_control = hk_send_control_tcp;
-        io.recv_control = hk_recv_control_tcp;
-    }
     int rc = hk_run(key, &HK_IR, config, initiator, &io, result);
     ir_deinit();
     return rc;

@@ -6,7 +6,7 @@
 
 #include "../src/c_api.h"
 
-/* Plumbing shared by the CO_LOCATION checks that coordinate over an
+/* Plumbing shared by the cooperative checks that coordinate over an
  * authenticated SST session (ultrasound echo, BLE RSSI, UWB ranging). Each
  * check keeps its own wire format; these helpers only move and validate
  * whole control messages. */
@@ -27,7 +27,9 @@ int session_ctl_recv(SST_session_ctx_t* s, const unsigned char* prefix,
                      unsigned prefix_len, unsigned char* msg, unsigned len,
                      const char* who);
 
-/* Bounds every read on `sock` by `ms`, remembering the previous bound. */
+/* Bounds every read on `sock` by `ms`, remembering the previous bound.
+ * session_ctl_timeout_set fails (-1) without changing the socket if the
+ * previous bound cannot be read. */
 typedef struct {
     struct timeval previous;
     int saved;

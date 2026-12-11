@@ -63,13 +63,6 @@ int wifi_station_read(const char* iface, wifi_station_info* out) {
     return 0;
 }
 
-int wifi_rssi_read(const char* iface, int8_t* rssi) {
-    wifi_station_info info;
-    if (wifi_station_read(iface, &info)) return -1;
-    *rssi = info.signal_dbm;
-    return 0;
-}
-
 int wifi_probe_peer(const char* iface, const char* peer_ip) {
     struct in_addr a;
     if (!valid_iface(iface) || !peer_ip || inet_pton(AF_INET, peer_ip, &a) != 1)

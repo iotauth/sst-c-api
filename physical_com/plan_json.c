@@ -114,8 +114,11 @@ int plan_json_int(const plan_json* j, int i, long min, long max, long* out) {
     long v = 0;
     for (; s < j->t[i].end; ++s) {
         if (!isdigit((unsigned char)*s)) return -1;
-        v = v * 10 + (*s - '0');
-        if (v > 1000000000L) return -1; /* beyond any plan parameter */
+        int d = *s - '0';
+        /* beyond any plan parameter; checked first so a 32-bit long never
+         * overflows */
+        if (v > (1000000000L - d) / 10) return -1;
+        v = v * 10 + d;
     }
     if (negative) v = -v;
     if (v < min || v > max) return -1;

@@ -4,8 +4,6 @@
  * protocol logic only, not radio behaviour. */
 #include "uwb_range.h"
 
-#include "../physical_com/freshness.h"
-
 #include <assert.h>
 #include <pthread.h>
 #include <signal.h>
@@ -13,6 +11,8 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
+
+#include "../physical_com/freshness.h"
 
 /* What both simulated radios share: who is responding, with what. */
 typedef struct {
@@ -207,8 +207,8 @@ static gate_decision gate_requester(const endpoint* e, unsigned bound_ms) {
                             e->result.observed_not_before_us,
                             e->result.collection_completed_us};
     assert(action_evidence_record(&ev, "PROXIMITY", "UWB", &pe) == 0);
-    return action_gate_run(&key, "RETRIEVE_ITEM", &ev, NULL, start_action,
-                           NULL, NULL);
+    return action_gate_run(&key, "RETRIEVE_ITEM", &ev, NULL, start_action, NULL,
+                           NULL);
 }
 
 static void freshness_tests(void) {

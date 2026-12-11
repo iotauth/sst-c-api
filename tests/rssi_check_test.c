@@ -1,4 +1,4 @@
-/* Portable test for the mutual RSSI check (BLE_RSSI and WIFI_RSSI): real SST
+/* Portable test for the mutual RSSI check (WIFI_RSSI): real SST
  * secure messages over a socketpair, with RSSI readings scripted per endpoint.
  * Checks plan parsing and protocol logic only, not radio behaviour. */
 #include "../physical_com/rssi_check.h"
@@ -118,11 +118,66 @@ static void plan_tests(const char* method, const char* other) {
     assert(rssi_plan_config(plan_in("LOCAL", method, good), method, &c) == -1);
 }
 
+/* The optional response-time check, read the same way for both RSSI
+ * methods; other parameters are left to the method's own parser. */
+static void timing_plan_tests(const char* method) {
+    static const char prefix[] = "{\"min_rssi_dbm\":-60,\"samples\":20,";
+    char params[512];
+    rssi_timing_config t;
+    assert(rssi_timing_plan_config(plan_with(method, "{}"), method, &t) == 1);
+    assert(t.mode == RSSI_TIMING_MODE_DISABLED);
+    snprintf(params, sizeof(params),
+             "%s\"timing\":{\"mode\":\"enforce\",\"rounds\":20,"
+             "\"recv_timeout_us\":500000,\"deadline_us\":1100}}",
+             prefix);
+    assert(rssi_timing_plan_config(plan_with(method, params), method, &t) == 1);
+    assert(t.mode == RSSI_TIMING_MODE_ENFORCE && t.rounds == 20 &&
+           t.recv_timeout_us == 500000 && t.deadline_us == 1100);
+    snprintf(params, sizeof(params),
+             "%s\"timing\":{\"mode\":\"measure\",\"rounds\":128,"
+             "\"recv_timeout_us\":2000000}}",
+             prefix);
+    assert(rssi_timing_plan_config(plan_with(method, params), method, &t) == 1);
+    assert(t.mode == RSSI_TIMING_MODE_MEASURE && t.rounds == 128 &&
+           t.deadline_us == 0);
+    assert(rssi_timing_plan_config(plan_with("DUMMY", "{}"), method, &t) == 0);
+    const char* bad[] = {
+        /* enforce without a deadline */
+        "\"timing\":{\"mode\":\"enforce\",\"rounds\":20,"
+        "\"recv_timeout_us\":500000}",
+        /* deadline beyond the receive timeout */
+        "\"timing\":{\"mode\":\"enforce\",\"rounds\":20,"
+        "\"recv_timeout_us\":1000,\"deadline_us\":1001}",
+        "\"timing\":{\"mode\":\"measure\",\"rounds\":20,"
+        "\"recv_timeout_us\":500000,\"deadline_us\":0}",
+        "\"timing\":{\"mode\":\"disabled\",\"rounds\":20,"
+        "\"recv_timeout_us\":500000}",
+        "\"timing\":{\"rounds\":20,\"recv_timeout_us\":500000}",
+        "\"timing\":{\"mode\":\"measure\",\"rounds\":0,"
+        "\"recv_timeout_us\":500000}",
+        "\"timing\":{\"mode\":\"measure\",\"rounds\":129,"
+        "\"recv_timeout_us\":500000}",
+        "\"timing\":{\"mode\":\"measure\",\"rounds\":20}",
+        "\"timing\":{\"mode\":\"measure\",\"rounds\":20,"
+        "\"recv_timeout_us\":60000001}",
+        "\"timing\":{\"mode\":\"measure\",\"rounds\":\"20\","
+        "\"recv_timeout_us\":500000}",
+        "\"timing\":\"enforce\"",
+        "\"timing\":{},\"timing\":{}",
+    };
+    for (unsigned i = 0; i < sizeof(bad) / sizeof(*bad); ++i) {
+        snprintf(params, sizeof(params), "%s%s}", prefix, bad[i]);
+        assert(rssi_timing_plan_config(plan_with(method, params), method, &t) ==
+               -1);
+    }
+}
+
 int main(void) {
     /* A side writing to a peer that already aborted must see EPIPE. */
     signal(SIGPIPE, SIG_IGN);
-    plan_tests("BLE_RSSI", "WIFI_RSSI");
     plan_tests("WIFI_RSSI", "BLE_RSSI");
+    timing_plan_tests("WIFI_RSSI");
+    timing_plan_tests("BLE_RSSI");
     endpoint e[2];
 
     /* Both near: both pass, each sees the other's report. */
@@ -163,8 +218,7 @@ int main(void) {
     assert(e[0].rc == -1 && e[1].rc == -1);
 
     puts(
-        "RSSI check: BLE/Wi-Fi plans, mutual pass, one-sided fail, threshold, "
-        "read "
-        "failure and invalid config tests passed.");
+        "RSSI check: Wi-Fi plans, timing plans, mutual pass, one-sided fail, "
+        "threshold, read failure and invalid config tests passed.");
     return 0;
 }

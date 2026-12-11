@@ -15,12 +15,13 @@ int ambient_audio_plan_config(const char* plan, ambient_audio_config* c,
     long recording_ms, threshold_milli, max_lag_ms, min_power_dbfs;
     if (plan_json_int(&j, plan_json_field(&j, params, "recording_ms"), 1000,
                       AMBIENT_AUDIO_RECORDING_MS_LIMIT, &recording_ms) ||
-        plan_json_int(&j, plan_json_field(&j, params, "similarity_threshold_milli"),
-                      0, AMBIENT_AUDIO_THRESHOLD_MILLI_LIMIT, &threshold_milli) ||
+        plan_json_int(
+            &j, plan_json_field(&j, params, "similarity_threshold_milli"), 0,
+            AMBIENT_AUDIO_THRESHOLD_MILLI_LIMIT, &threshold_milli) ||
         plan_json_int(&j, plan_json_field(&j, params, "max_lag_ms"), 0,
                       AMBIENT_AUDIO_MAX_LAG_MS_LIMIT, &max_lag_ms) ||
-        plan_json_int(&j, plan_json_field(&j, params, "min_power_dbfs"), -120, 0,
-                      &min_power_dbfs))
+        plan_json_int(&j, plan_json_field(&j, params, "min_power_dbfs"), -120,
+                      0, &min_power_dbfs))
         return -1;
     c->recording_ms = (unsigned)recording_ms;
     c->similarity_threshold_milli = (unsigned)threshold_milli;

@@ -1,6 +1,5 @@
 #ifndef PHYSICAL_PRESENCE_OPTIONS_H
 #define PHYSICAL_PRESENCE_OPTIONS_H
-#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,10 +8,10 @@
 #include <unistd.h>
 
 #include "../../physical_com/freshness.h"
+#include "../../physical_com/plan_json.h"
 #include "../../physical_com/session_ctl.h"
 #include "../../src/c_common.h"
-#include "benchmark.h"
-#include "hk_check.h"
+#include "cooperative_check.h"
 #ifdef HAVE_LIFI_TRANSPORT
 #include "../../lifi_com/lifi_sst_handshake.h"
 #endif
@@ -27,15 +26,12 @@ typedef struct {
      * independent of --comm_type. When wifi_link_script is set, the endpoint
      * brings the dongle link up itself (locker=AP, robot=station) and runs the
      * proximity check over a dedicated socket on it. */
-    const char* wifi_link_script; /* path to wifi_com/wifi_link.sh, NULL = off */
-    int wifi_link_minutes;        /* link auto-down timer, passed to the script */
-    int wifi_measure_port;        /* measurement socket port on the link */
-    char wifi_creds_file[64];     /* temp creds file for the link, "" if none */
+    const char*
+        wifi_link_script;     /* path to wifi_com/wifi_link.sh, NULL = off */
+    int wifi_link_minutes;    /* link auto-down timer, passed to the script */
+    int wifi_measure_port;    /* measurement socket port on the link */
+    char wifi_creds_file[64]; /* temp creds file for the link, "" if none */
     int lifi_tx_gpio, lifi_rx_gpio, lifi_led_active_low;
-    /* Experiments only: a pause after verification, before the action
-     * gate, so the evidence ages by it. Never changes a bound or skips a
-     * check. */
-    unsigned action_test_delay_ms;
     /* QR robot--locker discovery: the robot scans the locker's QR with its
      * camera (only if Auth's plan grants it "Camera"); the locker shows its own
      * ID as a QR on the framebuffer. */
@@ -44,14 +40,9 @@ typedef struct {
     /* Locker-side target-local temperature check: serial device of the ESP32
      * thermometer that streams "TEMP=<c>" (see temp_sensor.h). */
     const char* temp_dev;
-    /* --benchmark: one measured run of the protected operation only (no
-     * GRIP_ITEM, no messaging after the gate), recorded as JSON. */
-    int benchmark;
-    const char* benchmark_run_id;
-    const char* benchmark_output;
-    /* Everything the CO_LOCATION check needs; the caller fills in
+    /* Everything the cooperative checks need; the caller fills in
      * local_name and expected_peer once it knows them. */
-    co_location_options co;
+    cooperative_options co;
 } physical_options;
 
 static void physical_options_usage(const char* program, int robot) {
@@ -67,24 +58,8 @@ static void physical_options_usage(const char* program, int robot) {
         "[--temp-dev <serial_port> (locker)] "
         "[--wifi-iface <iface>] "
         "[--scan-qr (robot)] [--show-qr (locker)] "
-        "[--ultrasound-echo-test-delay-ms N] [--action-test-delay-ms N] "
-        "[--benchmark --benchmark-run-id ID --benchmark-output FILE] "
         "[--lifi-tx-gpio N] [--lifi-rx-gpio N] [--lifi-led-active-low]",
         program, robot ? "[--bt-peer <bdaddr>] [--wifi-peer <ip>] " : "");
-}
-
-#define ACTION_TEST_DELAY_MS_LIMIT 3600000UL
-
-/* A decimal number of milliseconds in 0..ACTION_TEST_DELAY_MS_LIMIT.
- * @return 0, or -1 for anything else (sign, junk, overflow). */
-static int parse_delay_ms(const char* v, unsigned* out) {
-    char* end;
-    if (!v || *v < '0' || *v > '9') return -1;
-    errno = 0;
-    unsigned long n = strtoul(v, &end, 10);
-    if (errno || *end || n > ACTION_TEST_DELAY_MS_LIMIT) return -1;
-    *out = (unsigned)n;
-    return 0;
 }
 
 /* Parses argv (unknown arguments are ignored) and applies the LiFi wiring,
@@ -110,15 +85,7 @@ static void physical_options_parse(int argc, char* argv[], int robot,
     o->co.mic_device = "plughw:1,0";
     o->co.spk_device = "plughw:2,0";
     o->co.wifi_iface = "wlan1";
-    o->co.wifi_timing_mode = WIFI_TIMING_MODE_DISABLED;
-    o->co.wifi_timing_rounds = 20;
-    o->co.wifi_timing_deadline_us = 0;
-    o->co.wifi_timing_recv_timeout_us = 500000;
     o->co.wifi_measure_sock = -1;
-    o->co.ble_timing_mode = BLE_TIMING_MODE_DISABLED;
-    o->co.ble_timing_rounds = 20;
-    o->co.ble_timing_deadline_us = 0; /* set from measured BLE RTTs, not Wi-Fi's */
-    o->co.ble_timing_recv_timeout_us = 2000000;
     o->co.ble_timing_psm = BT_LINK_DEFAULT_PSM;
     o->co.ble_timing_interval_units = 6; /* 6 * 1.25 ms = 7.5 ms (requested) */
     o->co.ble_measure_sock = -1;
@@ -131,9 +98,6 @@ static void physical_options_parse(int argc, char* argv[], int robot,
     if (argc < 2) physical_options_usage(argv[0], robot);
     o->config_path = argv[1];
     for (int i = 2; i < argc; i++) {
-        /* A trailing delay flag without a value is an error, not a no-op. */
-        if (!strcmp(argv[i], "--action-test-delay-ms") && i + 1 >= argc)
-            physical_options_usage(argv[0], robot);
         const char* a = argv[i];
         const char* v = i + 1 < argc ? argv[i + 1] : NULL;
         int takes_value = 1;
@@ -145,11 +109,8 @@ static void physical_options_parse(int argc, char* argv[], int robot,
         if (!strcmp(a, "--lifi-led-active-low")) {
             o->lifi_led_active_low = 1;
         }
-        /* Relay experiment: IR/LiFi HK control over the TCP session. */
-        if (!strcmp(a, "--hk-control-tcp")) o->co.hk_control_over_tcp = 1;
         if (!strcmp(a, "--scan-qr")) o->scan_qr = 1;
         if (!strcmp(a, "--show-qr")) o->show_qr = 1;
-        if (!strcmp(a, "--benchmark")) o->benchmark = 1;
         if (!v) continue;
         if (!strcmp(a, "--comm_type"))
             o->comm_type = v;
@@ -160,12 +121,11 @@ static void physical_options_parse(int argc, char* argv[], int robot,
         else if (!strcmp(a, "--uwb-dev"))
             o->co.uwb_device = v;
         else if (!strcmp(a, "--uwb-anchor-dev")) {
-            /* Repeatable (locker): one anchor serial port per use, in the plan's
-             * anchor-coordinate order. */
+            /* Repeatable (locker): one anchor serial port per use, in the
+             * plan's anchor-coordinate order. */
             if (o->co.uwb_anchor_count < UWB_LOCATE_MAX_ANCHORS)
                 o->co.uwb_anchor_devices[o->co.uwb_anchor_count++] = v;
-        }
-        else if (!strcmp(a, "--temp-dev"))
+        } else if (!strcmp(a, "--temp-dev"))
             o->temp_dev = v;
         else if (robot && !strcmp(a, "--bt-peer"))
             o->bt_peer = v;
@@ -179,41 +139,10 @@ static void physical_options_parse(int argc, char* argv[], int robot,
             o->wifi_link_minutes = atoi(v);
         else if (!strcmp(a, "--wifi-measure-port"))
             o->wifi_measure_port = atoi(v);
-        else if (!strcmp(a, "--wifi-timing-mode"))
-            o->co.wifi_timing_mode =
-                !strcmp(v, "enforce")   ? WIFI_TIMING_MODE_ENFORCE
-                : !strcmp(v, "measure") ? WIFI_TIMING_MODE_MEASURE
-                                        : WIFI_TIMING_MODE_DISABLED;
-        else if (!strcmp(a, "--wifi-timing-rounds"))
-            o->co.wifi_timing_rounds = (unsigned)atoi(v);
-        else if (!strcmp(a, "--wifi-timing-deadline-us"))
-            o->co.wifi_timing_deadline_us = (uint64_t)strtoull(v, NULL, 10);
-        else if (!strcmp(a, "--wifi-timing-recv-timeout-us"))
-            o->co.wifi_timing_recv_timeout_us = (uint64_t)strtoull(v, NULL, 10);
-        else if (!strcmp(a, "--ble-timing-mode"))
-            o->co.ble_timing_mode =
-                !strcmp(v, "enforce")   ? BLE_TIMING_MODE_ENFORCE
-                : !strcmp(v, "measure") ? BLE_TIMING_MODE_MEASURE
-                                        : BLE_TIMING_MODE_DISABLED;
-        else if (!strcmp(a, "--ble-timing-rounds"))
-            o->co.ble_timing_rounds = (unsigned)atoi(v);
-        else if (!strcmp(a, "--ble-timing-deadline-us"))
-            o->co.ble_timing_deadline_us = (uint64_t)strtoull(v, NULL, 10);
-        else if (!strcmp(a, "--ble-timing-recv-timeout-us"))
-            o->co.ble_timing_recv_timeout_us = (uint64_t)strtoull(v, NULL, 10);
         else if (!strcmp(a, "--ble-timing-psm"))
             o->co.ble_timing_psm = (unsigned)strtoul(v, NULL, 0);
         else if (!strcmp(a, "--ble-timing-interval-units"))
             o->co.ble_timing_interval_units = (unsigned)atoi(v);
-        else if (!strcmp(a, "--ultrasound-echo-test-delay-ms"))
-            o->co.echo_test_delay_ms = (unsigned)atoi(v);
-        else if (!strcmp(a, "--action-test-delay-ms")) {
-            if (parse_delay_ms(v, &o->action_test_delay_ms))
-                physical_options_usage(argv[0], robot);
-        } else if (!strcmp(a, "--benchmark-run-id"))
-            o->benchmark_run_id = v;
-        else if (!strcmp(a, "--benchmark-output"))
-            o->benchmark_output = v;
         else if (!strcmp(a, "--lifi-tx-gpio"))
             o->lifi_tx_gpio = atoi(v);
         else if (!strcmp(a, "--lifi-rx-gpio"))
@@ -222,29 +151,20 @@ static void physical_options_parse(int argc, char* argv[], int robot,
             takes_value = 0;
         if (takes_value) i++;
     }
-    /* A benchmark run needs its ID and output, an ID safe in file names
-     * and JSON, and no experimental delays: they would be measured. */
-    if (o->benchmark &&
-        (!o->benchmark_run_id || !o->benchmark_output ||
-         !*o->benchmark_run_id ||
-         strspn(o->benchmark_run_id,
-                "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-                "0123456789._-") != strlen(o->benchmark_run_id) ||
-         o->action_test_delay_ms || o->co.echo_test_delay_ms))
-        physical_options_usage(argv[0], robot);
 #ifdef HAVE_LIFI_TRANSPORT
     lifi_configure(o->lifi_tx_gpio, o->lifi_rx_gpio, o->lifi_led_active_low);
 #endif
 }
 
 /* True when this run requires the WIFI_RSSI proximity check (so the
- * measurement Wi-Fi link must be prepared, whatever the handshake transport). */
+ * measurement Wi-Fi link must be prepared, whatever the handshake transport).
+ */
 static int physical_requires_wifi_rssi(const physical_options* o) {
     return o->co.require_method && !strcmp(o->co.require_method, "WIFI_RSSI");
 }
 
 /* The measurement Wi-Fi link settings Auth provisions for WIFI_RSSI, carried in
- * the plan separately from the handshakeTransport (CO_LOCATION -> WIFI_RSSI
+ * the plan separately from the handshakeTransport (PROXIMITY -> WIFI_RSSI
  * parameters: peer_host, peer_port, ssid, password). */
 typedef struct {
     char host[INET_ADDRSTRLEN];
@@ -266,12 +186,13 @@ static int physical_wifi_measure_parse(const char* challenge,
     snprintf(out->host, sizeof(out->host), "%s",
              fallback_host ? fallback_host : "");
     out->port = fallback_port;
-    /* WIFI_RSSI is a PROXIMITY/MUTUAL method; its Auth-provisioned ssid/password
-     * live in the selected method's parameters in the verification plan. */
+    /* WIFI_RSSI is a PROXIMITY/MUTUAL method; its Auth-provisioned
+     * ssid/password live in the selected method's parameters in the
+     * verification plan. */
     plan_json j;
     int params = -1;
-    if (plan_check(challenge, "PROXIMITY", "WIFI_RSSI", "MUTUAL", &j, &params) !=
-            1 ||
+    if (plan_check(challenge, "PROXIMITY", "WIFI_RSSI", "MUTUAL", &j,
+                   &params) != 1 ||
         params < 0)
         return -1;
     int host = plan_json_field(&j, params, "peer_host");
@@ -288,11 +209,24 @@ static int physical_wifi_measure_parse(const char* challenge,
     return 0;
 }
 
+/* wifi_link.sh sources the credentials file as root, so only plain tokens of
+ * a valid length are written (Auth generates both from [A-Za-z0-9]). */
+static int physical_wifi_token_ok(const char* s, size_t min, size_t max) {
+    size_t n = strlen(s);
+    return n >= min && n <= max &&
+           strspn(s,
+                  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                  "0123456789_-") == n;
+}
+
 /* Writes a root-only credentials file for wifi_link.sh (SSID/PASSPHRASE), so
  * the passphrase never reaches a command line. @return 0 and the path in
  * out_path, or -1. */
 static int physical_wifi_write_creds(const char* ssid, const char* password,
                                      char* out_path, size_t n) {
+    if (!physical_wifi_token_ok(ssid, 1, 32) ||
+        !physical_wifi_token_ok(password, 8, 63))
+        return -1;
     char tmpl[] = "/tmp/wifi_creds.XXXXXX";
     int fd = mkstemp(tmpl);
     if (fd < 0) return -1;
@@ -338,7 +272,8 @@ static int physical_wifi_measure_setup_locker(physical_options* o,
     wifi_measure_cfg cfg;
     if (physical_wifi_measure_parse(session->s_key.challenge, NULL,
                                     o->wifi_measure_port, &cfg)) {
-        SST_print_error("WIFI RSSI: plan has no measurement Wi-Fi credentials.");
+        SST_print_error(
+            "WIFI RSSI: plan has no measurement Wi-Fi credentials.");
         return -1;
     }
     if (!o->wifi_link_script) {
@@ -351,20 +286,12 @@ static int physical_wifi_measure_setup_locker(physical_options* o,
         return -1;
     }
     memset(cfg.password, 0, sizeof(cfg.password));
-    /* Relay experiment: a pre-standing measurement AP (brought up out of band so
-     * the relay station stays associated across trials) is reused instead of
-     * being torn down and rebuilt each run. Unset in normal operation. */
-    if (getenv("PHYS_WIFI_REUSE_AP")) {
-        SST_print_log("WIFI RSSI: reusing pre-standing measurement AP "
-                      "(PHYS_WIFI_REUSE_AP set); not restarting it.");
-    } else {
-        SST_print_log("WIFI RSSI: starting measurement AP (ssid=%s) via %s",
-                      cfg.ssid, o->wifi_link_script);
-        if (wifi_measure_link_up(o->wifi_link_script, 1, o->wifi_link_minutes,
-                                 o->wifi_creds_file)) {
-            SST_print_error("WIFI RSSI: failed to start the measurement AP.");
-            return -1;
-        }
+    SST_print_log("WIFI RSSI: starting measurement AP (ssid=%s) via %s",
+                  cfg.ssid, o->wifi_link_script);
+    if (wifi_measure_link_up(o->wifi_link_script, 1, o->wifi_link_minutes,
+                             o->wifi_creds_file)) {
+        SST_print_error("WIFI RSSI: failed to start the measurement AP.");
+        return -1;
     }
     int serv = -1;
     if (wifi_measure_listen(o->co.wifi_iface, cfg.port, &serv)) {
@@ -372,9 +299,10 @@ static int physical_wifi_measure_setup_locker(physical_options* o,
                         o->co.wifi_iface, cfg.port);
         return -1;
     }
-    SST_print_log("WIFI RSSI: measurement link listening on %s:%d; signaling "
-                  "the robot.",
-                  o->co.wifi_iface, cfg.port);
+    SST_print_log(
+        "WIFI RSSI: measurement link listening on %s:%d; signaling "
+        "the robot.",
+        o->co.wifi_iface, cfg.port);
     if (physical_wifi_send_ready(session)) {
         SST_print_error("WIFI RSSI: failed to send the AP-ready signal.");
         close(serv);
@@ -401,7 +329,8 @@ static int physical_wifi_measure_setup_robot(physical_options* o,
     wifi_measure_cfg cfg;
     if (physical_wifi_measure_parse(session->s_key.challenge, o->wifi_peer,
                                     o->wifi_measure_port, &cfg)) {
-        SST_print_error("WIFI RSSI: plan has no measurement Wi-Fi credentials.");
+        SST_print_error(
+            "WIFI RSSI: plan has no measurement Wi-Fi credentials.");
         return -1;
     }
     if (!o->wifi_link_script) {
@@ -427,8 +356,8 @@ static int physical_wifi_measure_setup_robot(physical_options* o,
         return -1;
     }
     char peer_ip[16];
-    int msock = wifi_measure_connect(cfg.host, cfg.port, 50, peer_ip,
-                                     sizeof(peer_ip));
+    int msock =
+        wifi_measure_connect(cfg.host, cfg.port, 50, peer_ip, sizeof(peer_ip));
     if (msock < 0) {
         SST_print_error("WIFI RSSI: failed to connect to %s:%d.", cfg.host,
                         cfg.port);
@@ -452,12 +381,15 @@ static void physical_wifi_measure_cleanup(physical_options* o) {
     }
 }
 
-/* True when this run requires BLE_RSSI with a timing mode other than disabled,
- * so the separate BLE L2CAP measurement link must be established before the
- * check. RSSI-only BLE_RSSI (disabled) needs no measurement link. */
-static int physical_requires_ble_timing(const physical_options* o) {
+/* True when this run requires BLE_RSSI and Auth's plan adds its response-time
+ * check, so the separate BLE L2CAP measurement link must be established before
+ * the check. RSSI-only BLE_RSSI needs no measurement link. */
+static int physical_requires_ble_timing(const physical_options* o,
+                                        const char* plan) {
+    rssi_timing_config t;
     return o->co.require_method && !strcmp(o->co.require_method, "BLE_RSSI") &&
-           o->co.ble_timing_mode != BLE_TIMING_MODE_DISABLED;
+           rssi_timing_plan_config(plan, "BLE_RSSI", &t) == 1 &&
+           t.mode != RSSI_TIMING_MODE_DISABLED;
 }
 
 /* BLE-measurement-link coordination over the authenticated control session,
@@ -547,7 +479,8 @@ static int physical_ble_measure_setup_robot(physical_options* o,
             o->bt_peer);
         return -1;
     }
-    SST_print_log("BLE RSSI: BLE measurement link connected to %s.", o->bt_peer);
+    SST_print_log("BLE RSSI: BLE measurement link connected to %s.",
+                  o->bt_peer);
     uint16_t got = 0;
     if (ble_timing_request_interval(
             sock, (uint16_t)o->co.ble_timing_interval_units, &got) == 0) {
@@ -577,25 +510,6 @@ static void physical_ble_measure_cleanup(physical_options* o) {
     }
 }
 
-/* Starts the benchmark record for this endpoint's protected action, once
- * SST is initialized and before anything is measured. */
-static void physical_benchmark_init(benchmark_trace* b,
-                                    const physical_options* o,
-                                    const SST_ctx_t* ctx, int robot) {
-    memset(b, 0, sizeof(*b));
-    if (!o->benchmark) return;
-    b->enabled = 1;
-    b->run_id = o->benchmark_run_id;
-    b->output = o->benchmark_output;
-    b->role = robot ? "requester" : "locker";
-    b->action = robot ? "RETRIEVE_ITEM" : "LOCKER_OPEN";
-    b->handshake_transport = o->comm_type;
-    b->dist_key_loaded_at_init = ctx->dist_key.cipher_key_size != 0;
-    b->perm_dist_key_mode = (int)ctx->config.perm_dist_key_mode;
-    SST_print_log("BENCHMARK: run_id=%s role=%s output=%s", b->run_id, b->role,
-                  b->output);
-}
-
 /* TCP, Wi-Fi (TCP over the direct link) and Bluetooth leave a real socket
  * for secure messaging afterwards; the IR, LiFi and ultrasound handshake
  * adapters do not (yet). */
@@ -612,34 +526,15 @@ static void simulated_action_start(void* action) {
         (const char*)action);
 }
 
-/* The last step before `action` starts: the optional experimental delay,
- * then the action gate over every check the key's plan requires, which
- * starts the (simulated) action immediately on ALLOW. Exits on DENY, except
- * in a benchmark run (`bench` enabled), where the gate starts the benchmark
- * callback instead and the caller records the decision. */
-static gate_decision physical_action_gate(const physical_options* o,
-                                          const session_key_t* key,
-                                          const char* action,
-                                          const action_evidence* evidence,
-                                          benchmark_trace* bench) {
-    if (o->action_test_delay_ms) {
-        SST_print_log(
-            "ACTION_GATE: TEST ONLY: action_test_delay_ms=%u before gating %s.",
-            o->action_test_delay_ms, action);
-        session_ctl_sleep_ms(o->action_test_delay_ms);
-    }
-    if (bench && bench->enabled) {
-        bench->decision = action_gate_run(key, action, evidence, NULL,
-                                          bench_action_callback, bench,
-                                          &bench->gate);
-        bench->gate_ran = 1;
-        return bench->decision;
-    }
+/* The last step before `action` starts: the action gate over every check
+ * the key's plan requires, which starts the (simulated) action immediately on
+ * ALLOW. Exits on DENY. */
+static void physical_action_gate(const session_key_t* key, const char* action,
+                                 const action_evidence* evidence) {
     if (action_gate_run(key, action, evidence, NULL, simulated_action_start,
                         (void*)action, NULL) != GATE_ALLOW) {
         SST_print_error_exit("%s denied by the action gate.", action);
     }
-    return GATE_ALLOW;
 }
 
 #endif

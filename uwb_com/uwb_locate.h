@@ -6,10 +6,10 @@
 #include "../src/c_api.h"
 #include "uwb_range.h" /* uwb_range_session, uwb_range_radio */
 
-/* UWB absolute-position check (CO_LOCATION method UWB_POSITION), run over the
- * TCP SST session after its handshake. Unlike the mutual UWB proximity check,
- * this localizes the requester: the target carries several fixed anchors (one
- * UWB radio each, at known coordinates) and the requester carries one tag.
+/* UWB absolute-position check (POSITION_IN_REGION method UWB_POSITION), run
+ * over the TCP SST session after its handshake. Unlike the mutual UWB proximity
+ * check, this localizes the requester: the target carries several fixed anchors
+ * (one UWB radio each, at known coordinates) and the requester carries one tag.
  *
  * The target measures and judges: each of its anchors initiates FiRa DS-TWR
  * against the requester's tag (which responds), so the target obtains the
@@ -30,6 +30,9 @@
 #define UWB_LOCATE_MIN_ANCHORS 3
 #define UWB_LOCATE_MAX_ANCHORS 4
 #define UWB_LOCATE_COORD_LIMIT 100000 /* |x|,|y| bound, cm */
+/* |x|,|y| bound on a solved position, cm; beyond it the ranges are rejected
+ * as inconsistent. */
+#define UWB_LOCATE_SOLVE_LIMIT (10.0 * UWB_LOCATE_COORD_LIMIT)
 #define UWB_LOCATE_TOLERANCE_LIMIT 100000
 
 typedef struct {
@@ -37,9 +40,9 @@ typedef struct {
     int anchor_x_cm[UWB_LOCATE_MAX_ANCHORS];
     int anchor_y_cm[UWB_LOCATE_MAX_ANCHORS];
     int expected_x_cm, expected_y_cm;
-    unsigned tolerance_cm;    /* PASS when |solved - expected| <= this */
-    unsigned samples;         /* successful ranges needed per anchor */
-    unsigned timeout_ms;      /* to collect them, per anchor */
+    unsigned tolerance_cm; /* PASS when |solved - expected| <= this */
+    unsigned samples;      /* successful ranges needed per anchor */
+    unsigned timeout_ms;   /* to collect them, per anchor */
 } uwb_locate_config;
 
 typedef struct {
@@ -55,7 +58,7 @@ typedef struct {
 } uwb_locate_result;
 
 int uwb_locate_config_valid(const uwb_locate_config* c);
-/* 1: CO_LOCATION selects UWB_POSITION (config filled);
+/* 1: POSITION_IN_REGION selects UWB_POSITION (config filled);
  * 0: absent/not required or explicit DUMMY;
  * -1: malformed, missing required check, other method, invalid config. */
 int uwb_locate_plan_config(const char* plan, uwb_locate_config* c);
@@ -63,7 +66,8 @@ int uwb_locate_plan_config(const char* plan, uwb_locate_config* c);
 int uwb_locate_session_params(const session_key_t* key, unsigned anchor_index,
                               uwb_range_session* out);
 /* Least-squares trilateration of (x, y) from the anchors and `dist_cm`.
- * @return 0 and fills *x_cm,*y_cm, or -1 when the anchors are degenerate. */
+ * @return 0 and fills *x_cm,*y_cm, or -1 when the anchors are degenerate or
+ * the solution lies beyond UWB_LOCATE_SOLVE_LIMIT (inconsistent ranges). */
 int uwb_locate_trilaterate(const uwb_locate_config* c, const int* dist_cm,
                            int* x_cm, int* y_cm);
 

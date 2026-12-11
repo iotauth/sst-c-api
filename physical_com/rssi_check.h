@@ -5,17 +5,17 @@
 
 #include "../src/c_api.h"
 
-/* Mutual RSSI proximity check over an authenticated SST session, shared by
- * the CO_LOCATION methods BLE_RSSI (the session's Bluetooth LE link) and
- * WIFI_RSSI (the session's direct Wi-Fi link). Each side samples the RSSI of
- * the very link that carries the session from its own radio, judges its own
- * median against Auth's threshold, and reports its verdict to the peer over
- * secure messages (informational: each side's result covers only its own
- * measurement).
+/* Mutual RSSI proximity check over an authenticated SST session, used by the
+ * PROXIMITY method WIFI_RSSI (BLE_RSSI uses ble_adv_rssi.h instead). Also reads
+ * the optional response-time check of both RSSI methods from the plan. Each
+ * side samples the RSSI of the direct Wi-Fi measurement link from its own
+ * radio, judges its own median against Auth's threshold, and reports its
+ * verdict to the peer over secure messages (informational: each side's result
+ * covers only its own measurement).
  *
  * RSSI is signal strength, not a distance bound: an attacker who relays or
  * amplifies the link can make a far peer look near. Treat a PASS as "the
- * link looks close", never as proof of co-location on its own.
+ * link looks close", never as proof of proximity on its own.
  *
  * Portable: the RSSI source is passed in, so this builds without the radio
  * libraries. */
@@ -45,10 +45,41 @@ typedef struct {
 typedef int (*rssi_reader)(void* ctx, int8_t* rssi);
 
 int rssi_config_valid(const rssi_config* config);
-/* 1: CO_LOCATION selects `method` (BLE_RSSI or WIFI_RSSI; config filled);
+/* 1: PROXIMITY selects `method` (WIFI_RSSI; config filled);
  * 0: absent/not required or explicit DUMMY;
  * -1: malformed, missing required check, other method, invalid config. */
 int rssi_plan_config(const char* plan, const char* method, rssi_config* config);
+
+/* Optional authenticated response-time check that WIFI_RSSI and BLE_RSSI run
+ * over their measurement link after the RSSI sampling (wifi_timing.h,
+ * ble_timing.h). Auth sets it in the method's plan parameters:
+ *
+ *   "timing": {"mode": "measure" | "enforce", "rounds": 1..128,
+ *              "recv_timeout_us": 1..60000000,
+ *              "deadline_us": 1..recv_timeout_us}
+ *
+ * deadline_us is required for enforce and optional for measure. Without
+ * "timing" the method is RSSI only. Both endpoints read the same plan, so they
+ * always agree on the mode and the number of rounds. */
+#define RSSI_TIMING_MODE_DISABLED 0
+#define RSSI_TIMING_MODE_MEASURE 1
+#define RSSI_TIMING_MODE_ENFORCE 2
+#define RSSI_TIMING_MAX_ROUNDS 128
+#define RSSI_TIMING_MAX_US 60000000L
+
+typedef struct {
+    int mode; /* RSSI_TIMING_MODE_* */
+    unsigned rounds;
+    uint64_t deadline_us; /* 0 when not given (measure only) */
+    uint64_t recv_timeout_us;
+} rssi_timing_config;
+
+/* 1: PROXIMITY selects `method` (WIFI_RSSI or BLE_RSSI); config filled, with
+ *    mode RSSI_TIMING_MODE_DISABLED when the plan has no "timing";
+ * 0: absent/not required or explicit DUMMY;
+ * -1: malformed, missing required check, other method, invalid timing. */
+int rssi_timing_plan_config(const char* plan, const char* method,
+                            rssi_timing_config* config);
 /* Samples, judges and swaps reports over session (initiator reports first).
  * Bounds every read on session->sock with SO_RCVTIMEO, restored after.
  * @return 1 when this side's own check passes, 0 when it completed without

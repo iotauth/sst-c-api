@@ -14,7 +14,6 @@
 #define CONNECT_TIMEOUT_S 10
 /* Above the default 672, so one SST message never exceeds a single write. */
 #define LINK_MTU 8192
-#define RSSI_UNAVAILABLE 127
 
 static int hci_le_cmd(int dd, uint16_t ocf, void* param, int plen) {
     uint8_t status = 0;
@@ -135,35 +134,4 @@ int bt_link_connect(const char* peer, unsigned psm) {
         return -1;
     }
     return sock;
-}
-
-int bt_link_is_bluetooth(int sock) {
-    struct sockaddr_l2 addr;
-    socklen_t len = sizeof(addr);
-    return sock >= 0 && !getsockname(sock, (struct sockaddr*)&addr, &len) &&
-           addr.l2_family == AF_BLUETOOTH;
-}
-
-int bt_link_read_rssi(int sock, int8_t* rssi) {
-    struct l2cap_conninfo ci;
-    socklen_t len = sizeof(ci);
-    if (getsockopt(sock, SOL_L2CAP, L2CAP_CONNINFO, &ci, &len)) {
-        perror("Bluetooth: L2CAP_CONNINFO");
-        return -1;
-    }
-    int dev = hci_get_route(NULL);
-    int dd = dev < 0 ? -1 : hci_open_dev(dev);
-    if (dd < 0) {
-        perror("Bluetooth: no usable HCI device");
-        return -1;
-    }
-    /* On an LE link this is absolute dBm (on BR/EDR it would only be
-     * relative to the golden receive range). */
-    int rc = hci_read_rssi(dd, ci.hci_handle, rssi, HCI_TIMEOUT_MS) < 0 ||
-                     *rssi == RSSI_UNAVAILABLE
-                 ? -1
-                 : 0;
-    hci_close_dev(dd);
-    if (rc) fprintf(stderr, "Bluetooth: HCI Read RSSI failed\n");
-    return rc;
 }

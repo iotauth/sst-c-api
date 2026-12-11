@@ -4,7 +4,7 @@
 
 #include "../src/c_api.h"
 
-/* Mutual BLE RSSI proximity check (CO_LOCATION method BLE_RSSI), run over an
+/* Mutual BLE RSSI proximity check (PROXIMITY method BLE_RSSI), run over an
  * authenticated SST session after its handshake. The RSSI comes from
  * advertising packets that answer a fresh challenge, not from the
  * controller's connection RSSI, whose age cannot be told:
@@ -71,7 +71,7 @@ typedef struct {
 } ble_adv_rssi_result;
 
 int ble_adv_rssi_config_valid(const ble_adv_rssi_config* config);
-/* 1: CO_LOCATION selects BLE_RSSI (config filled);
+/* 1: PROXIMITY selects BLE_RSSI (config filled);
  * 0: absent/not required or explicit DUMMY;
  * -1: malformed, missing required check, other method, invalid config. */
 int ble_adv_rssi_plan_config(const char* plan, ble_adv_rssi_config* config);

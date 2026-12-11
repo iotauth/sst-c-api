@@ -116,8 +116,8 @@ const char* gate_decision_name(gate_decision d) {
 
 /* One check's decision at now_us. */
 static gate_decision judge(const action_evidence* e, const freshness_check* c,
-                           uint64_t now_us, int* present,
-                           physical_evidence* ev, uint64_t* age_us) {
+                           uint64_t now_us, int* present, physical_evidence* ev,
+                           uint64_t* age_us) {
     if (!strcmp(c->method, "DUMMY")) return GATE_MISSING_EVIDENCE;
     for (unsigned i = 0; i < e->count; ++i) {
         if (strcmp(e->entries[i].check, c->check)) continue;
@@ -140,9 +140,9 @@ static gate_decision judge(const action_evidence* e, const freshness_check* c,
                                                        : GATE_ALLOW;
 }
 
-gate_decision action_gate_evaluate(const session_key_t* key,
-                                   const char* action, const action_evidence* e,
-                                   uint64_t now_us, gate_report* r) {
+gate_decision action_gate_evaluate(const session_key_t* key, const char* action,
+                                   const action_evidence* e, uint64_t now_us,
+                                   gate_report* r) {
     gate_report scratch;
     if (!r) r = &scratch;
     memset(r, 0, sizeof(*r));
@@ -153,7 +153,8 @@ gate_decision action_gate_evaluate(const session_key_t* key,
     if (!e || !action || strcmp(e->action, action) ||
         memcmp(e->key_id, key->key_id, SESSION_KEY_ID_SIZE))
         return r->decision = GATE_CONTEXT_MISMATCH;
-    if (!session_key_fresh(key)) return r->decision = GATE_AUTHORIZATION_EXPIRED;
+    if (!session_key_fresh(key))
+        return r->decision = GATE_AUTHORIZATION_EXPIRED;
     r->count = plan.count;
     for (unsigned i = 0; i < plan.count; ++i) {
         r->checks[i].plan = plan.checks[i];
@@ -166,18 +167,18 @@ gate_decision action_gate_evaluate(const session_key_t* key,
 }
 
 static const char* predicate_name(int present, const physical_evidence* ev) {
-    return !present ? "NONE"
-           : !ev->complete ? "ABORTED"
+    return !present         ? "NONE"
+           : !ev->complete  ? "ABORTED"
            : ev->local_pass ? "PASS"
                             : "FAIL";
 }
 
 static const char* freshness_name(gate_decision d) {
-    return d == GATE_ALLOW            ? "PASS"
-           : d == GATE_STALE_EVIDENCE ? "STALE"
+    return d == GATE_ALLOW                      ? "PASS"
+           : d == GATE_STALE_EVIDENCE           ? "STALE"
            : d == GATE_UNKNOWN_OBSERVATION_TIME ? "UNKNOWN"
-           : d == GATE_CLOCK_ERROR             ? "CLOCK_ERROR"
-                                               : "NOT_EVALUATED";
+           : d == GATE_CLOCK_ERROR              ? "CLOCK_ERROR"
+                                                : "NOT_EVALUATED";
 }
 
 static void log_report(const char* action, const gate_report* r) {
@@ -200,12 +201,13 @@ static void log_report(const char* action, const gate_report* r) {
             freshness_name(r->checks[i].decision),
             gate_decision_name(r->checks[i].decision));
     }
-    SST_print_log("ACTION_GATE %s: action=%s required_checks=%u "
-                  "gate_time_us=%llu action_result=%s denial_reason=%s",
-                  r->decision == GATE_ALLOW ? "PASS" : "DENY", action,
-                  r->count, (unsigned long long)r->now_us,
-                  r->decision == GATE_ALLOW ? "STARTED" : "NOT_STARTED",
-                  gate_decision_name(r->decision));
+    SST_print_log(
+        "ACTION_GATE %s: action=%s required_checks=%u "
+        "gate_time_us=%llu action_result=%s denial_reason=%s",
+        r->decision == GATE_ALLOW ? "PASS" : "DENY", action, r->count,
+        (unsigned long long)r->now_us,
+        r->decision == GATE_ALLOW ? "STARTED" : "NOT_STARTED",
+        gate_decision_name(r->decision));
 }
 
 gate_decision action_gate_run(const session_key_t* key, const char* action,

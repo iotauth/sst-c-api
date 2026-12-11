@@ -6,7 +6,7 @@
 #include "../src/c_api.h"
 
 /* Authenticated challenge--response response-time check layered on top of the
- * Wi-Fi RSSI CO_LOCATION mechanism. It runs over a dedicated socket on the
+ * Wi-Fi RSSI PROXIMITY mechanism. It runs over a dedicated socket on the
  * measured Wi-Fi link (`sock`), which is kept separate from the handshake
  * transport: the challenge and response always traverse the measured Wi-Fi
  * interface, whatever channel carried the SST handshake, so a relay bridging
@@ -14,7 +14,8 @@
  *
  *   verifier -> fresh nonce (challenge)  -> prover
  *   verifier <- keyed response (tag)     <- prover
- *   response_time = (recv+verify complete) - (just before send), verifier clock
+ *   response_time = (response fully received) - (just before send), verifier
+ *   clock; the tag is verified after the clock stops
  *
  * Each round uses a fresh nonce; the response is a truncated HMAC-SHA-256 over
  * a label, verification direction, round, and that nonce. The frames are sent
@@ -41,19 +42,20 @@
 #define WIFI_TIMING_DIR_TARGET_VERIFIES 2
 
 typedef struct {
-    int mode;                 /* disabled / measure / enforce */
-    unsigned rounds;          /* 1..WIFI_TIMING_MAX_ROUNDS */
-    uint64_t deadline_us;     /* enforce: per-round acceptance deadline (0 if none) */
+    int mode;        /* disabled / measure / enforce */
+    unsigned rounds; /* 1..WIFI_TIMING_MAX_ROUNDS */
+    uint64_t
+        deadline_us; /* enforce: per-round acceptance deadline (0 if none) */
     uint64_t recv_timeout_us; /* bound on waiting for each response (>0) */
 } wifi_timing_config;
 
 typedef struct {
-    unsigned rounds_completed;   /* rounds this side measured as verifier */
-    unsigned valid;              /* authenticated and matched the challenge */
-    unsigned within_deadline;    /* of the valid, within the deadline */
+    unsigned rounds_completed; /* rounds this side measured as verifier */
+    unsigned valid;            /* authenticated and matched the challenge */
+    unsigned within_deadline;  /* of the valid, within the deadline */
     uint64_t rtt_us[WIFI_TIMING_MAX_ROUNDS]; /* per-round response times */
     uint64_t min_rtt_us, median_rtt_us, max_rtt_us;
-    int local_pass;              /* enforce verdict for this side */
+    int local_pass; /* enforce verdict for this side */
 } wifi_timing_result;
 
 /* Runs the mutual authenticated timing exchange over `sock` (a connected
@@ -67,6 +69,7 @@ typedef struct {
 int wifi_timing_run(int sock, const session_key_t* key, int initiator,
                     const char* role_name, const char* iface,
                     const char* local_addr, const char* peer_addr,
-                    const wifi_timing_config* config, wifi_timing_result* result);
+                    const wifi_timing_config* config,
+                    wifi_timing_result* result);
 
-#endif  /* WIFI_TIMING_H */
+#endif /* WIFI_TIMING_H */

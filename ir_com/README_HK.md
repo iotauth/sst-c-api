@@ -1,7 +1,7 @@
 # Mutual IR HK prototype
 
 The physical-presence Robot and Locker run this exchange **after the SST
-handshake**, when Auth selects `verificationPlan.CO_LOCATION.selectedMethod.method
+handshake**, when Auth selects `verificationPlan.PROXIMITY.selectedMethod.method
 = IR`. `--comm_type` only selects the preceding SST handshake transport. IR HK
 therefore also runs after a TCP or ultrasound handshake. Both endpoints need an
 IR transmitter and receiver. This is an HK-inspired mutual extension, not an
@@ -9,16 +9,17 @@ implementation with a proved Hancke–Kuhn security bound.
 
 ## Auth configuration
 
-In the root repository, `examples/physical_context_challenges/challenges_ir.json`
-selects IR as the only CO_LOCATION mechanism, with:
+In the root repository, `examples/physical_context_challenges/challenges.json`
+lists IR as the first PROXIMITY method (Auth selects the first feasible method
+in catalog order), with:
 
 ```json
-{"rounds": 128, "success_threshold": 0.8, "max_delay_us": 1000}
+{"rounds": 128, "success_threshold": 0.8, "max_delay_us": 1300}
 ```
 
 Auth validates rounds in `{32,64,128}`, a threshold in `(0,1]` with at most six
-decimal places, and an integer delay in `[1,1000000]` microseconds. Each endpoint
-must have both IR capabilities. Explicitly empty runtime capabilities mean
+decimal places, and an integer delay in `[1,1000000]` microseconds (the same
+check runs for `LIFI`). Each endpoint must have both IR capabilities. Explicitly empty runtime capabilities mean
 unavailable. Group capability unions cannot stand in for a duplex endpoint.
 
 The plan is persisted in the session key's cached crypto spec. Key-ID retrieval
@@ -27,9 +28,9 @@ Legacy cached crypto-spec strings remain readable. Old keys without a plan must
 be replaced for this demo. Updating a catalog requires updating the Auth DB and
 requesting new session keys; it does not change plans on already issued keys.
 
-The ordinary `challenges.json` still selects DUMMY first for hardware-free demos.
-`HUMAN_PRESENCE` is also still DUMMY in the IR catalog: this change implements
-CO_LOCATION only, not camera verification or physical locker actuation.
+DUMMY is the last PROXIMITY method, selected only when neither endpoint pair
+has any proximity hardware. It is never action-gate evidence, so a DUMMY plan
+still denies the gated action.
 
 ## Protocol and timing
 
@@ -79,9 +80,12 @@ A successful round requires **both** the expected bit and
 challenge transmission finished to the complete decoding of the response bit,
 not just its leading edge. Each direction needs `ceil(rounds * threshold)`
 successes, e.g. 26/32, 52/64, or 103/128 at 0.8. No averaging between directions;
-no shrinking the denominator. Wrong or late bits count as failures. A missing
-bit, invalid pulse, framing/MAC error, timeout, or setting mismatch aborts the
-run; a retry must start a new run with fresh nonces. Expired keys are rejected.
+no shrinking the denominator. Wrong or late bits count as failures. A glitch (a
+leading edge was seen but the pulse was too short or too long) also fails just
+that round: lock-step stays aligned, and the threshold bounds how many are
+tolerated. A missing bit (no edge within the window), framing/MAC error,
+timeout, or setting mismatch aborts the run; a retry must start a new run with
+fresh nonces. Expired keys are rejected.
 
 GPIO wiring is BCM TX 27 / RX 14, active-low RX, approximately 38 kHz carrier.
 Bit bursts are 300/600 us (wave generation rounds to whole carrier cycles),
@@ -103,8 +107,8 @@ further (e.g. tuning the per-bit spacing per direction, since the 20 ms
 failure was asymmetric) is a separate hardware task.
 
 The old approximately 450 us leading-edge RTT is not directly comparable to
-`complete_rtt_us`. The 1000 us catalog limit is an experimental starting value,
-not calibrated for this new encoder/measurement boundary. Linux scheduling and
+`complete_rtt_us`. The 1300 us catalog limit is a starting value from the
+bench, not a calibrated bound for this encoder/measurement boundary. Linux scheduling and
 GPIO polling introduce jitter, including uncertainty in the observed TX end.
 This implementation has no hardware timestamping or formal room-scale distance
 bound. Hardware evaluation must establish the honest latency distribution and
@@ -124,30 +128,34 @@ cmake --build /tmp/iotauth-hk-build -j
 ctest --test-dir /tmp/iotauth-hk-build --output-on-failure
 ```
 
-On the Raspberry Pis, install pigpio as described in `run_ir_test.sh`. The
-physical-presence CMake build automatically enables the GPIO adapter on Linux
-when pigpio is found. Run both entities under sudo even with `--comm_type tcp`
-when verification uses IR. A build without pigpio rejects an IR plan explicitly.
-
-After synchronizing the changed root repository **and `entity/c` submodule** to
-all three configured hosts, the existing multihost script supports:
+On the Raspberry Pis, pigpio is not an apt package on current Raspberry Pi OS;
+install it from source:
 
 ```sh
-# First run: regenerate the demo Auth DB/credentials using the IR catalog.
-./examples/test_physical_presence_multihost.sh --comm_type tcp --ir-hk --generate
-# Reuse that DB for subsequent runs:
-./examples/test_physical_presence_multihost.sh --comm_type tcp --ir-hk
-# Carry the preceding SST handshake over IR too:
-./examples/test_physical_presence_multihost.sh --comm_type ir --ir-hk
+git clone https://github.com/joan2937/pigpio.git
+cd pigpio && make && sudo make install
 ```
 
-`--generate` runs the script's existing cleanup/regeneration and credential
-redistribution. Review its host/address settings for your environment.
-`--ir-hk` also supplies `--require-ir-hk` to both executables, so a stale DUMMY
-catalog cannot make an intended IR test appear successful. It enables sudo and
-allows 450 seconds. An existing DB configured for IR should always use this
-script flag, even though the executables dispatch IR automatically from Auth.
-The script propagates the Robot's failure status.
+The physical-presence CMake build automatically enables the GPIO adapter on
+Linux when pigpio is found. A build without pigpio rejects an IR plan
+explicitly.
+
+Generate the Auth DB from the reference graph, policy and catalog
+(`examples/generateAll.sh -g configs/physical_presence.graph -po
+policies/physical_presence.json -ch physical_context_challenges/challenges.json`),
+copy the entity credentials to each host, set `host` in the graph to the
+Locker's address, and start Auth. Then, from the physical-presence build
+directory, start the Locker first:
+
+```sh
+sudo ./locker ../locker.config --comm_type tcp --require-ir-hk   # Locker host
+sudo ./robot  ../robot.config  --comm_type tcp --require-ir-hk   # Robot host
+```
+
+Run both entities under sudo even with `--comm_type tcp` when verification uses
+IR; `--comm_type ir` carries the preceding SST handshake over IR too.
+`--require-ir-hk` makes any other selected PROXIMITY method fail, so a catalog
+that does not select IR cannot make an intended IR test appear successful.
 
 The portable test runs both protocol roles through a simulated link with
 virtual timestamps. It tests all round counts, threshold boundaries in both

@@ -18,11 +18,4 @@ int bt_link_accept(unsigned psm);
  * @return the connected socket, or -1. */
 int bt_link_connect(const char* peer, unsigned psm);
 
-/* 1 if sock is a Bluetooth socket, else 0. */
-int bt_link_is_bluetooth(int sock);
-
-/* This controller's RSSI (dBm) for the LE link that carries sock.
- * @return 0, or -1 if it can't be read. */
-int bt_link_read_rssi(int sock, int8_t* rssi);
-
 #endif

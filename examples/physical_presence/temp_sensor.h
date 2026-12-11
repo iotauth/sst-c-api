@@ -15,7 +15,8 @@
  * that streams one line per second over USB serial, e.g. "TEMP=24.4 HUM=42"
  * (thermistor on GPIO34, DHT11 on GPIO4). Auth provisions each check's
  * threshold in the plan's verificationPlan but keeps it out of requiredChecks,
- * so only the endpoint with the sensor (the locker) enforces it. Fails closed. */
+ * so only the endpoint with the sensor (the locker) enforces it. Fails closed.
+ */
 
 /* Reads one streamed line and parses the number after `prefix` (e.g. "TEMP=" or
  * "HUM="), into *out. @return 0 on success, -1 on error (open/timeout/ERR). */
@@ -118,8 +119,8 @@ static int verify_esp_local(const char* challenge, const char* dev,
                         name, dev);
         return 0;
     }
-    int pass = value >= (double)min_val &&
-               (!have_max || value <= (double)max_val);
+    int pass =
+        value >= (double)min_val && (!have_max || value <= (double)max_val);
     if (have_max)
         SST_print_log(
             "%s: method=%s %s=%.1f min=%ld max=%ld dev=%s observed_at_us=%llu "
@@ -138,16 +139,17 @@ static int verify_esp_local(const char* challenge, const char* dev,
  * [<= max_temperature_celsius, when the plan carries it]. */
 static int verify_temperature_local(const char* challenge, const char* dev) {
     return verify_esp_local(challenge, dev, "TEMPERATURE_CHECK", "THERMOMETER",
-                            "min_temperature_celsius", "max_temperature_celsius",
-                            "TEMP=", "temp_c", -120, 1000);
+                            "min_temperature_celsius",
+                            "max_temperature_celsius", "TEMP=", "temp_c", -120,
+                            1000);
 }
 
 /* HUMIDITY_CHECK (DHT11): min_humidity <= value_pct
  * [<= max_humidity, when the plan carries it]. */
 static int verify_humidity_local(const char* challenge, const char* dev) {
     return verify_esp_local(challenge, dev, "HUMIDITY_CHECK", "HUMIDITY",
-                            "min_humidity", "max_humidity", "HUM=",
-                            "humidity_pct", 0, 100);
+                            "min_humidity", "max_humidity",
+                            "HUM=", "humidity_pct", 0, 100);
 }
 
 #endif

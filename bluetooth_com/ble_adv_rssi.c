@@ -109,9 +109,8 @@ static int verify(SST_session_ctx_t* s, const ble_adv_rssi_config* c,
         goto stop;
     const uint64_t deadline =
         r->observed_not_before_us + (uint64_t)c->timeout_ms * 1000u;
-    while (n < c->samples &&
-           (got = radio->scan_next(radio->ctx, tag, deadline, &samples[n])) ==
-               1)
+    while (n < c->samples && (got = radio->scan_next(radio->ctx, tag, deadline,
+                                                     &samples[n])) == 1)
         ++n;
     if (got >= 0) rc = 0;
     r->samples = n;
@@ -120,23 +119,23 @@ stop:
     if (rc || freshness_now_us(&r->collection_completed_us)) return -1;
     if (n > 0) {
         qsort(samples, n, sizeof(*samples), cmp_i8);
-        r->median_rssi_dbm = n % 2 ? samples[n / 2]
-                                   : (samples[n / 2 - 1] + samples[n / 2]) / 2.0;
+        r->median_rssi_dbm = n % 2
+                                 ? samples[n / 2]
+                                 : (samples[n / 2 - 1] + samples[n / 2]) / 2.0;
     }
     /* Fewer reports than required is a completed, failed check. */
     r->local_pass = n == c->samples && r->median_rssi_dbm >= c->min_rssi_dbm;
-    int median = n ? (int)(r->median_rssi_dbm + (r->median_rssi_dbm < 0
-                                                     ? -0.5
-                                                     : 0.5))
-                   : -128;
+    int median =
+        n ? (int)(r->median_rssi_dbm + (r->median_rssi_dbm < 0 ? -0.5 : 0.5))
+          : -128;
     unsigned char done[3] = {(unsigned char)dir, (unsigned char)r->local_pass,
                              (unsigned char)(int8_t)median};
     return send_msg(s, MSG_DONE, done, sizeof(done));
 }
 
 /* The peer challenges and measures for `dir`; this side advertises. */
-static int prove(SST_session_ctx_t* s, const ble_adv_radio* radio,
-                 unsigned dir, ble_adv_rssi_result* r) {
+static int prove(SST_session_ctx_t* s, const ble_adv_radio* radio, unsigned dir,
+                 ble_adv_rssi_result* r) {
     unsigned char m[MSG_CHALLENGE_SIZE], tag[BLE_ADV_RSSI_TAG_SIZE];
     if (recv_msg(s, MSG_CHALLENGE, dir, m, sizeof(m)) ||
         ble_adv_rssi_tag(&s->s_key, dir, m + MSG_HEADER + 1, tag))
@@ -145,10 +144,10 @@ static int prove(SST_session_ctx_t* s, const ble_adv_radio* radio,
         SST_print_error("BLE RSSI: could not start advertising.");
         return -1;
     }
-    int rc = recv_msg(s, MSG_DONE, dir, m, MSG_DONE_SIZE) ||
-                     m[MSG_HEADER + 1] > 1
-                 ? -1
-                 : 0;
+    int rc =
+        recv_msg(s, MSG_DONE, dir, m, MSG_DONE_SIZE) || m[MSG_HEADER + 1] > 1
+            ? -1
+            : 0;
     radio->stop_advertising(radio->ctx);
     if (rc) return -1;
     r->peer_reported = 1;

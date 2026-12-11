@@ -86,10 +86,9 @@ static int cmp_u64(const void* a, const void* b) {
     return x < y ? -1 : x > y ? 1 : 0;
 }
 
-/* This side, as prover for `dir`: answer each challenge, optionally after an
- * artificial delay (used to emulate a relay that adds `delay_us` round-trip). */
+/* This side, as prover for `dir`: answer each challenge. */
 static int prove_dir(int sock, const session_key_t* key, unsigned dir,
-                     unsigned rounds, uint64_t delay_us) {
+                     unsigned rounds) {
     for (unsigned i = 1; i <= rounds; ++i) {
         unsigned char chal[BT_CHAL_SIZE], resp[BT_RESP_SIZE];
         if (read_exact(sock, chal, sizeof(chal))) return -1;
@@ -99,16 +98,15 @@ static int prove_dir(int sock, const session_key_t* key, unsigned dir,
         unsigned r_dir = chal[BT_HDR];
         unsigned r_round = chal[BT_HDR + 1] | (chal[BT_HDR + 2] << 8);
         if (r_dir != dir || r_round != i) return -1;
-        resp[0] = 'B'; resp[1] = 'L'; resp[2] = 'R'; resp[3] = BT_VER;
+        resp[0] = 'B';
+        resp[1] = 'L';
+        resp[2] = 'R';
+        resp[3] = BT_VER;
         resp[BT_HDR] = (unsigned char)dir;
         resp[BT_HDR + 1] = (unsigned char)(i & 0xff);
         resp[BT_HDR + 2] = (unsigned char)((i >> 8) & 0xff);
         if (bt_tag(key, dir, i, chal + BT_HDR + 3, resp + BT_HDR + 3))
             return -1;
-        for (uint64_t left = delay_us; left > 0;) {  /* usleep bounded to <1e6 */
-            useconds_t chunk = left > 500000 ? 500000 : (useconds_t)left;
-            usleep(chunk); left -= chunk;
-        }
         if (write_all(sock, resp, sizeof(resp))) return -1;
     }
     return 0;
@@ -121,20 +119,26 @@ static void verify_dir(int sock, const session_key_t* key, unsigned dir,
     for (unsigned i = 1; i <= c->rounds; ++i) {
         unsigned char chal[BT_CHAL_SIZE], resp[BT_RESP_SIZE],
             expect[BLE_TIMING_TAG_SIZE];
-        chal[0] = 'B'; chal[1] = 'L'; chal[2] = 'C'; chal[3] = BT_VER;
+        chal[0] = 'B';
+        chal[1] = 'L';
+        chal[2] = 'C';
+        chal[3] = BT_VER;
         chal[BT_HDR] = (unsigned char)dir;
         chal[BT_HDR + 1] = (unsigned char)(i & 0xff);
         chal[BT_HDR + 2] = (unsigned char)((i >> 8) & 0xff);
         if (RAND_bytes(chal + BT_HDR + 3, BLE_TIMING_NONCE_SIZE) != 1) {
-            *aborted = 1; return;
+            *aborted = 1;
+            return;
         }
         uint64_t t0 = 0, t1 = 0, rtt = 0;
         const char* failure = "none";
         int valid = 0, within = 0;
         if (freshness_now_us(&t0) || write_all(sock, chal, sizeof(chal))) {
-            failure = "io"; *aborted = 1;
+            failure = "io";
+            *aborted = 1;
         } else if (read_exact(sock, resp, sizeof(resp))) {
-            failure = "timeout"; *aborted = 1;
+            failure = "timeout";
+            *aborted = 1;
         } else {
             freshness_now_us(&t1);
             rtt = t1 - t0;
@@ -142,11 +146,13 @@ static void verify_dir(int sock, const session_key_t* key, unsigned dir,
             unsigned r_round = resp[BT_HDR + 1] | (resp[BT_HDR + 2] << 8);
             if (resp[0] != 'B' || resp[1] != 'L' || resp[2] != 'R' ||
                 resp[3] != BT_VER || r_dir != dir || r_round != i) {
-                failure = "mismatch"; *aborted = 1;
+                failure = "mismatch";
+                *aborted = 1;
             } else if (bt_tag(key, dir, i, chal + BT_HDR + 3, expect) ||
                        CRYPTO_memcmp(expect, resp + BT_HDR + 3,
                                      BLE_TIMING_TAG_SIZE)) {
-                failure = "auth"; *aborted = 1;
+                failure = "auth";
+                *aborted = 1;
             } else {
                 valid = 1;
                 out->valid++;
@@ -196,10 +202,10 @@ int ble_timing_run(int sock, const session_key_t* key, int initiator,
         verify_dir(sock, key, BLE_TIMING_DIR_REQUESTER_VERIFIES, c, role_name,
                    r, &aborted);
         if (!aborted &&
-            prove_dir(sock, key, BLE_TIMING_DIR_TARGET_VERIFIES, c->rounds, c->prover_delay_us))
+            prove_dir(sock, key, BLE_TIMING_DIR_TARGET_VERIFIES, c->rounds))
             aborted = 1;
     } else {
-        if (prove_dir(sock, key, BLE_TIMING_DIR_REQUESTER_VERIFIES, c->rounds, c->prover_delay_us))
+        if (prove_dir(sock, key, BLE_TIMING_DIR_REQUESTER_VERIFIES, c->rounds))
             aborted = 1;
         if (!aborted)
             verify_dir(sock, key, BLE_TIMING_DIR_TARGET_VERIFIES, c, role_name,
@@ -218,8 +224,8 @@ int ble_timing_run(int sock, const session_key_t* key, int initiator,
         if (m) {
             r->min_rtt_us = sorted[0];
             r->max_rtt_us = sorted[m - 1];
-            r->median_rtt_us = m % 2 ? sorted[m / 2]
-                                     : (sorted[m / 2 - 1] + sorted[m / 2]) / 2;
+            r->median_rtt_us =
+                m % 2 ? sorted[m / 2] : (sorted[m / 2 - 1] + sorted[m / 2]) / 2;
         }
     }
 
@@ -243,7 +249,9 @@ int ble_timing_run(int sock, const session_key_t* key, int initiator,
         r->valid, r->within_deadline, (unsigned long long)r->min_rtt_us,
         (unsigned long long)r->median_rtt_us, (unsigned long long)r->max_rtt_us,
         (unsigned long long)c->deadline_us,
-        rc == 1 ? "PASS" : rc == 0 ? "FAIL" : "ABORT");
+        rc == 1   ? "PASS"
+        : rc == 0 ? "FAIL"
+                  : "ABORT");
     return rc;
 }
 

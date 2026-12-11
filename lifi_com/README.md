@@ -2,8 +2,8 @@
 
 Visible-light counterpart of `../ir_com`: an LED on one side and a TEMT6000
 phototransistor on the other carry the SST handshake (`--comm_type lifi`)
-and the mutual HK-style CO_LOCATION check (Auth
-`verificationPlan.CO_LOCATION.selectedMethod.method = LIFI`). As with IR,
+and the mutual HK-style PROXIMITY check (Auth
+`verificationPlan.PROXIMITY.selectedMethod.method = LIFI`). As with IR,
 `--comm_type` only selects the handshake transport; a LiFi HK plan also runs
 after a TCP, IR or ultrasound handshake. Both endpoints need an LED and a
 sensor. Like the IR version, this is HK-inspired, not an implementation with a
@@ -21,11 +21,7 @@ same key and nonces.
 |---|---|---|
 | `../physical_com/hk.h` / `hk.c` | Authenticated mutual HK protocol and plan reader (transport-agnostic), shared | same file, `HK_IR` |
 | `lifi_sst_handshake.h` / `.c` | pigpio physical layer, byte framing, SST handshake over light, HK GPIO adapter, runtime wiring | `ir_sst_handshake.h` / `.c` |
-| `lifi_test.c` | Bench RTT test with a fixed secret (initiator / responder / loopback) | `ir_test.c` |
-| `lifi_bitbang.c` | Bench 8N1 serial link test | — |
-| `run_lifi_test.sh`, `test_lifi_multihost.sh` | Bench launchers | `run_ir_test.sh`, `test_ir_multihost.sh` |
 | `../tests/hk_test.c` | Portable protocol unit test over a simulated link, both media | same file |
-| `pi42_initiator_600_1200.txt`, `pi43_responder_600_1200.txt` | Recorded bench run (600/1200 µs) showing the sensor's width narrowing | — |
 
 ## Physical layer
 
@@ -42,11 +38,11 @@ beyond the numbers:
   it on, `lifi_init()` sets the level before the mode) so the peer never sees
   a false symbol at the handshake → HK transition.
 - **Received symbols are narrower than sent.** The sensor falls slower
-  than it rises: on the recorded 600/1200 µs run, 600 µs arrived as ~420 µs
+  than it rises: on a bench run with 600/1200 µs symbols, 600 µs arrived as ~420 µs
   and 1200 µs as ~1020 µs (~180 µs less). The IR 300/600 µs symbols would
   both decode as 0, and 350/890 µs mostly failed (short bits land at the
   glitch floor). LiFi uses the settings that ran 224/224 clean on the
-  pi42/pi43 pair: 600/1200 µs symbols, a 900 µs decode split, a 300 µs
+  bench pair: 600/1200 µs symbols, a 900 µs decode split, a 300 µs
   glitch floor, a 2000 µs sync marker with a 1500 µs sync threshold.
 - **No AGC.** The per-bit settle gap in the byte framing only has to cover
   the sensor's recovery, so it could be far below IR's 25 ms; it is 5 ms
@@ -57,25 +53,24 @@ beyond the numbers:
 
 Ambient light matters: the sensor feeds a bare GPIO input, so the Pi's logic
 threshold is the comparator. Bright rooms pin the input high (pulses
-invisible); a dim or misaligned LED leaves it low. Both the handshake and
-the bench tools print the idle sensor level up front.
+invisible); a dim or misaligned LED leaves it low. The handshake prints the
+idle sensor level up front.
 
 Symbols are one-shot pigpio waves (dark for the width, then relight) like
 the IR bursts, so widths are DMA-timed and the RTT's "TX finished" boundary
 (`gpioWaveTxBusy()` clearing) is defined the same way as for IR.
 
 Self-illumination (your own LED reaching your own sensor) is not handled:
-the intended setup is a Z across a wall, one LED→sensor pair per side. The
-recorded run's `recovery_us` column (0–12 µs) confirms the initiator's
-sensor was never lit by its own LED.
+the intended setup is a Z across a wall, one LED→sensor pair per side. On the
+bench, the initiator's sensor was never lit by its own LED.
 
 ### Wiring
 
 Pins and polarity are runtime settings. `lifi_configure(tx_gpio, rx_gpio, led_active_low)` is
 called by `robot` / `locker` from `--lifi-tx-gpio N`, `--lifi-rx-gpio N`,
 `--lifi-led-active-low`. Defaults are BCM TX 23 / RX 22, LED active HIGH
-(KS0032 with R to GND, V from the GPIO), and every bench Pi (robot and locker)
-is wired this way: LED on pin 16 (GPIO23), sensor S on pin 15 (GPIO22) and
+(KS0032 with R to GND, V from the GPIO), and the reference wiring (robot and
+locker) is: LED on pin 16 (GPIO23), sensor S on pin 15 (GPIO22) and
 V on pin 17 (3.3 V). A KS0016 between its + rail and S is active
 LOW. The sensor pin uses no
 internal pull (the module has its own 10k load). pigpio: Pi 4 and earlier
@@ -94,18 +89,18 @@ and no completion exchange. A successful round needs the expected bit and
 Byte framing (`lifi_tx_buf` / `lifi_rx_buf`): sync marker, 1-byte length,
 payload, 8 pulse-width bits per byte, MSB first, 255-byte cap — the same
 frame as IR. At ~6 ms per bit a 49-byte INIT is ~2.4 s and an 80-byte
-handshake message ~4 s (IR: ~10 s and ~32 s). Timeouts: handshake2/3 15 s,
+handshake message ~4 s (IR: ~10 s and ~16 s). Timeouts: handshake2/3 15 s,
 HK controls 60 s, HK bit leading edge 1.1 s.
 
 What RTT means here: light covers a metre and back in 6.7 ns, below the 1 µs
 tick. RTT is sensor rise time + responder software latency + jitter — a
-latency budget, not metres. The recorded 600/1200 µs run measured
+latency budget, not metres. The 600/1200 µs bench run measured
 210–305 µs to the response's leading edge. `complete_rtt_us` in the
 production path additionally includes the response symbol's own width as
 received (~420 or ~1020 µs), so a long-bit response completes ~1300 µs
 after the challenge. The `max_delay_us` in Auth's catalog must be
-calibrated against that: the IR value of 1000 µs would reject every honest
-long-bit response; `challenges_lifi.json` uses 2000. Everything in the IR
+calibrated against that: the IR value of 1300 µs would reject every honest
+long-bit response; the reference catalog uses 2000 for `LIFI`. Everything in the IR
 README about jitter, missing hardware timestamps, and the 0.8 threshold
 being a demo choice applies here too.
 
@@ -114,26 +109,24 @@ being a demo choice applies here too.
 Nothing in this repository generates plans; Auth does. The parent `iotauth`
 repository carries, mirroring IR:
 
-- `examples/physical_context_challenges/challenges_lifi.json`: `LIFI` as the
-  only CO_LOCATION mechanism, `topology: MUTUAL`, requiring `LiFi` sensors
-  and actuators on both requester and target, with
-  `{"rounds": 128, "max_delay_us": 2000, "success_threshold": 0.8}`.
-  `hk_plan_config(plan, &HK_LIFI, ...)` validates the same ranges as IR: rounds in
-  `{32,64,128}`, threshold in `(0,1]` with at most six decimals, delay in
-  `[1,1000000]` µs. (Auth's own `validateIRParameters` only runs for the
-  `IR` method; the C side is the validator for `LIFI`.)
+- `examples/physical_context_challenges/challenges.json`: `LIFI` as the
+  second PROXIMITY method (after IR), `topology: MUTUAL`, requiring `LiFi`
+  sensors and actuators on both requester and target, with
+  `{"rounds": 128, "success_threshold": 0.8, "max_delay_us": 2000}`. Auth
+  selects the first feasible method, so LiFi is chosen when an endpoint pair
+  has LiFi but not IR. Auth's `validateIRParameters` and
+  `hk_plan_config(plan, &HK_LIFI, ...)` both check the same ranges as IR:
+  rounds in `{32,64,128}`, threshold in `(0,1]` with at most six decimals,
+  delay in `[1,1000000]` µs.
 - `LiFi` sensor/actuator capabilities on robot1 and locker1 in
-  `examples/configs/physical_presence_remote.graph` (already present).
-- `examples/test_physical_presence_multihost.sh --lifi-hk`, passing
-  `--require-lifi-hk` to both executables and any wiring overrides from
-  `ROBOT_LIFI_ARGS` / `LOCKER_LIFI_ARGS` (empty by default); `--comm_type lifi` is accepted and
-  runs both under sudo.
+  `examples/configs/physical_presence.graph`.
 
-`verify_co_location()` in `examples/physical_presence/hk_check.h` dispatches
-on the plan: `IR` → `ir_hk_run_gpio`, `LIFI` → `lifi_hk_run_gpio`, DUMMY or
-absent → pass, anything else → fail closed. `--require-ir-hk` /
-`--require-lifi-hk` make any other selection fail, so a stale DUMMY catalog
-cannot make an intended hardware test look successful.
+`verify_cooperative()` in `examples/physical_presence/cooperative_check.h`
+dispatches on the plan: `IR` → `ir_hk_run_gpio`, `LIFI` → `lifi_hk_run_gpio`,
+DUMMY or absent → nothing runs and no evidence is recorded (so the action gate
+denies a required check), anything else → fail closed. `--require-ir-hk` /
+`--require-lifi-hk` make any other selection fail, so a catalog that does not
+select the intended medium cannot make a hardware test look successful.
 
 ## Build and run
 
@@ -148,23 +141,16 @@ Physical-presence examples (Raspberry Pi with pigpio installed; CMake
 enables both IR and LiFi when it finds pigpio):
 
 ```sh
-cmake -S examples/physical_presence -B /tmp/pp-build && cmake --build /tmp/pp-build -j
-sudo ./locker locker_pi43.config --comm_type lifi --require-lifi-hk   # defaults: TX 23 / RX 22
-sudo ./robot  robot_pi42.config  --comm_type lifi --require-lifi-hk
+cmake -S examples/physical_presence -B examples/physical_presence/build
+cmake --build examples/physical_presence/build -j
+cd examples/physical_presence/build
+sudo ./locker ../locker.config --comm_type lifi --require-lifi-hk   # defaults: TX 23 / RX 22
+sudo ./robot  ../robot.config  --comm_type lifi --require-lifi-hk
 ```
 
 Run both under sudo even with `--comm_type tcp` when the plan selects LiFi.
 Start the locker first; it reports a dark sensor and waits for the robot's
 LED rather than failing.
-
-Bench tools, no SST/Auth involved:
-
-```sh
-./run_lifi_test.sh loopback                              # sensor latency and width fidelity
-./run_lifi_test.sh responder                             # on pi43 (defaults: TX 23 / RX 22)
-./run_lifi_test.sh initiator                             # on pi42
-./test_lifi_multihost.sh                                 # both, over SSH
-```
 
 `../tests/hk_test.c` runs both protocol roles through a simulated link
 with virtual timestamps, once per medium (round counts,
@@ -174,10 +160,9 @@ malformed plans), plus an IR-vs-LiFi run showing the labels keep the
 registers apart. It verifies protocol logic, not GPIO timing or relay
 resistance.
 
-## Not yet validated on hardware
+## Tuning status
 
-The handshake and HK adapter in `lifi_sst_handshake.c` reuse the symbol
-widths, thresholds and 50 ms pause from the clean bench run of
-`lifi_test.c`, but the byte framing gap and the timeouts were chosen
-from the measured sensor latency, not tuned on the Pis. First hardware run: `--comm_type lifi` with a
-DUMMY catalog (handshake only), then the LiFi HK plan.
+The handshake and HK adapter in `lifi_sst_handshake.c` use the symbol
+widths, thresholds and 50 ms pause from the clean bench run; the byte
+framing gap and the timeouts were chosen from the measured sensor latency,
+not tuned on the Pis.

@@ -2,6 +2,7 @@
 FILES := $(shell find . \
     -path '*/build' -prune -o \
     -path './embedded/lib' -prune -o \
+    -path './ultrasonic_com/ggwave' -prune -o \
     \( -name '*.c' -o -name '*.h' -o -name '*.cpp' -o -name '*.hpp' -o -name '*.cc' -o -name '*.hh' \) -print)
 
 .PHONY: format

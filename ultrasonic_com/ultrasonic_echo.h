@@ -4,7 +4,7 @@
 
 #include "../src/c_api.h"
 
-/* Mutual acoustic keyed echo for CO_LOCATION, run after a TCP SST handshake.
+/* Mutual acoustic keyed echo for PROXIMITY, run after a TCP SST handshake.
  * Each direction: the verifier sends a fresh 16-byte nonce over the
  * authenticated TCP session, the prover answers with a session-bound MAC
  * over its speaker, and the verifier times challenge-send to response-decode
@@ -79,7 +79,7 @@ typedef struct {
 uint64_t ultrasonic_echo_now_us(void);
 const char* ultrasonic_echo_failure_name(ultrasonic_echo_failure failure);
 int ultrasonic_echo_config_valid(const ultrasonic_echo_config* config);
-/* 1: CO_LOCATION selects ULTRASOUND (config and identity filled);
+/* 1: PROXIMITY selects ULTRASOUND (config and identity filled);
  * 0: absent/not required or explicit DUMMY;
  * -1: malformed, missing required check, other method, invalid config. */
 int ultrasonic_echo_plan_config(const char* plan,
@@ -91,12 +91,10 @@ int ultrasonic_echo_tag(const session_key_t* key, unsigned direction,
                         unsigned char tag[ULTRASONIC_ECHO_TAG_SIZE]);
 /* Runs both directions over session->sock (a TCP SST session) and audio.
  * Bounds every TCP read with SO_RCVTIMEO, restored before returning.
- * prover_delay_ms delays this side's acoustic answer (timing tests only).
  * @return 1 when this side's own verification passes, 0 when it completed
  * without passing, -1 when the exchange aborted (TCP/audio/protocol). */
 int ultrasonic_echo_run(SST_session_ctx_t* session,
-                        const ultrasonic_echo_config* config,
-                        int initiator, const ultrasonic_echo_audio* audio,
-                        unsigned prover_delay_ms,
+                        const ultrasonic_echo_config* config, int initiator,
+                        const ultrasonic_echo_audio* audio,
                         ultrasonic_echo_result* result);
 #endif

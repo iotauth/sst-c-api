@@ -37,7 +37,7 @@ typedef struct {
 
 /* A required check as Auth's plan states it. */
 typedef struct {
-    char check[FRESHNESS_NAME_SIZE];  /* e.g. "CO_LOCATION" */
+    char check[FRESHNESS_NAME_SIZE];  /* e.g. "PROXIMITY" */
     char method[FRESHNESS_NAME_SIZE]; /* selectedMethod.method */
     unsigned freshness_ms;            /* 1..FRESHNESS_MAX_MS */
 } freshness_check;
@@ -80,14 +80,14 @@ int action_evidence_record(action_evidence* e, const char* check,
 
 typedef enum {
     GATE_ALLOW = 0,
-    GATE_MISSING_EVIDENCE,  /* no evidence from the selected method */
-    GATE_CHECK_FAILED,      /* physical condition not met */
-    GATE_ABORTED,           /* the check never reached a verdict */
-    GATE_INVALID_PLAN,      /* plan or bound unusable */
+    GATE_MISSING_EVIDENCE, /* no evidence from the selected method */
+    GATE_CHECK_FAILED,     /* physical condition not met */
+    GATE_ABORTED,          /* the check never reached a verdict */
+    GATE_INVALID_PLAN,     /* plan or bound unusable */
     GATE_UNKNOWN_OBSERVATION_TIME,
-    GATE_CLOCK_ERROR,       /* clock unreadable or inconsistent times */
-    GATE_STALE_EVIDENCE,    /* older than the bound */
-    GATE_CONTEXT_MISMATCH,  /* evidence of another operation */
+    GATE_CLOCK_ERROR,      /* clock unreadable or inconsistent times */
+    GATE_STALE_EVIDENCE,   /* older than the bound */
+    GATE_CONTEXT_MISMATCH, /* evidence of another operation */
     GATE_AUTHORIZATION_EXPIRED,
 } gate_decision;
 
@@ -111,9 +111,9 @@ typedef struct {
  * key, and every required check has complete, passing evidence from its
  * selected method with a known observation time no older than its bound
  * (equal to the bound passes; one microsecond more is stale). */
-gate_decision action_gate_evaluate(const session_key_t* key,
-                                   const char* action, const action_evidence* e,
-                                   uint64_t now_us, gate_report* report);
+gate_decision action_gate_evaluate(const session_key_t* key, const char* action,
+                                   const action_evidence* e, uint64_t now_us,
+                                   gate_report* report);
 
 typedef void (*action_callback)(void* ctx);
 

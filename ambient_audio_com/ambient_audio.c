@@ -30,8 +30,9 @@
 #define MSG_DATA_SIZE (MSG_HEADER + AUDIO_CHUNK)
 /* A recording is mono 16-bit PCM at 48 kHz plus a small WAV header. */
 #define AMBIENT_SAMPLE_RATE 48000u
-#define AMBIENT_MAX_WAV_BYTES \
-    (AMBIENT_AUDIO_RECORDING_MS_LIMIT / 1000u * AMBIENT_SAMPLE_RATE * 2u + 4096u)
+#define AMBIENT_MAX_WAV_BYTES                                              \
+    (AMBIENT_AUDIO_RECORDING_MS_LIMIT / 1000u * AMBIENT_SAMPLE_RATE * 2u + \
+     4096u)
 /* Each read waits out at most the peer's capture window plus transfer slack. */
 #define CONTROL_SLACK_MS 30000u
 
@@ -74,7 +75,8 @@ const char* ambient_audio_failure_name(ambient_audio_failure f) {
 int ambient_audio_config_valid(const ambient_audio_config* c) {
     return c && c->recording_ms >= 1000u &&
            c->recording_ms <= AMBIENT_AUDIO_RECORDING_MS_LIMIT &&
-           c->similarity_threshold_milli <= AMBIENT_AUDIO_THRESHOLD_MILLI_LIMIT &&
+           c->similarity_threshold_milli <=
+               AMBIENT_AUDIO_THRESHOLD_MILLI_LIMIT &&
            c->max_lag_ms <= AMBIENT_AUDIO_MAX_LAG_MS_LIMIT &&
            c->min_power_dbfs <= 0 && c->min_power_dbfs >= -120;
 }
@@ -116,8 +118,8 @@ static int send_msg(SST_session_ctx_t* s, unsigned char* m, unsigned len) {
     return session_ctl_send(s, m, len);
 }
 
-static int recv_msg(SST_session_ctx_t* s, unsigned char type, unsigned char* out,
-                    unsigned len) {
+static int recv_msg(SST_session_ctx_t* s, unsigned char type,
+                    unsigned char* out, unsigned len) {
     unsigned char prefix[MSG_HEADER];
     header(prefix, type);
     return session_ctl_recv(s, prefix, sizeof(prefix), out, len,
@@ -165,7 +167,8 @@ static int read_file(const char* path, unsigned char** out, unsigned* out_len) {
     return 0;
 }
 
-static int write_file(const char* path, const unsigned char* buf, unsigned len) {
+static int write_file(const char* path, const unsigned char* buf,
+                      unsigned len) {
     FILE* f = fopen(path, "wb");
     if (!f) return -1;
     size_t wrote = fwrite(buf, 1, len, f);
@@ -210,9 +213,10 @@ static int recv_recording(SST_session_ctx_t* s, const char* path) {
     unsigned chunks = get32(begin + MSG_HEADER + 4);
     unsigned want = len ? (len + AUDIO_CHUNK - 1) / AUDIO_CHUNK : 1;
     if (len > AMBIENT_MAX_WAV_BYTES || chunks != want) {
-        SST_print_error("Ambient audio: peer announced an implausible recording "
-                        "(%u bytes, %u chunks).",
-                        len, chunks);
+        SST_print_error(
+            "Ambient audio: peer announced an implausible recording "
+            "(%u bytes, %u chunks).",
+            len, chunks);
         return -1;
     }
     unsigned char* buf = malloc((size_t)chunks * AUDIO_CHUNK);
@@ -238,6 +242,7 @@ int ambient_audio_run(SST_session_ctx_t* session,
                       const ambient_audio_config* config, int initiator,
                       const ambient_audio_io* io, ambient_audio_result* r) {
     unsigned char mine[MSG_PARAMS_SIZE], theirs[MSG_PARAMS_SIZE];
+    char dir[] = "/tmp/ambient_audio_XXXXXX";
     char local_path[64], peer_path[64];
     session_ctl_timeout saved = {0};
     int status = -1;
@@ -252,10 +257,14 @@ int ambient_audio_run(SST_session_ctx_t* session,
         r->failure = AMBIENT_AUDIO_KEY_EXPIRED;
         return -1;
     }
-    snprintf(local_path, sizeof(local_path), "/tmp/ambient_local_%d.wav",
-             (int)getpid());
-    snprintf(peer_path, sizeof(peer_path), "/tmp/ambient_peer_%d.wav",
-             (int)getpid());
+    /* A private directory: other local users can neither pre-create the
+     * recordings (e.g. as symlinks) nor swap them before they are compared. */
+    if (!mkdtemp(dir)) {
+        SST_print_error("Ambient audio: could not create a temp directory.");
+        return -1;
+    }
+    snprintf(local_path, sizeof(local_path), "%s/local.wav", dir);
+    snprintf(peer_path, sizeof(peer_path), "%s/peer.wav", dir);
     if (session_ctl_timeout_set(
             session->sock, config->recording_ms + CONTROL_SLACK_MS, &saved))
         goto done;
@@ -290,8 +299,22 @@ int ambient_audio_run(SST_session_ctx_t* session,
         put64(start_msg + MSG_HEADER, start_realtime_us);
         if (send_msg(session, start_msg, sizeof(start_msg))) goto done;
     } else {
-        if (recv_msg(session, MSG_START, start_msg, sizeof(start_msg))) goto done;
+        if (recv_msg(session, MSG_START, start_msg, sizeof(start_msg)))
+            goto done;
         start_realtime_us = get64(start_msg + MSG_HEADER);
+        /* Bound the wait on the peer's chosen start (the recorder sleeps
+         * until it, unbounded by the socket timeout). */
+        uint64_t now = ambient_audio_now_realtime_us();
+        uint64_t slack = (uint64_t)AMBIENT_AUDIO_START_SLACK_MS * 1000u;
+        if (start_realtime_us + slack < now ||
+            start_realtime_us >
+                now + (uint64_t)AMBIENT_AUDIO_START_DELAY_MS * 1000u + slack) {
+            SST_print_error(
+                "Ambient audio: peer's start time is %lld ms from now; are "
+                "the clocks synchronized?",
+                ((long long)start_realtime_us - (long long)now) / 1000);
+            goto done;
+        }
     }
 
     uint64_t observed_not_before_us = 0;
@@ -314,13 +337,19 @@ int ambient_audio_run(SST_session_ctx_t* session,
             goto exchange_failed;
     }
 
-    if (io->compare(io->ctx, local_path, peer_path, config, &r->similarity_milli,
-                    &r->inputs_valid, &r->accepted, &r->local_power_dbfs,
-                    &r->peer_power_dbfs)) {
+    if (io->compare(io->ctx, local_path, peer_path, config,
+                    &r->similarity_milli, &r->inputs_valid, &r->accepted,
+                    &r->local_power_dbfs, &r->peer_power_dbfs)) {
         r->failure = AMBIENT_AUDIO_COMPARE_FAILED;
         goto done;
     }
     r->collection_completed_us = ambient_audio_now_us();
+    /* Never trust the tool's verdict alone: its score must also be in range
+     * and reach the plan's threshold. */
+    r->accepted =
+        r->inputs_valid && r->accepted && r->similarity_milli >= 0 &&
+        r->similarity_milli <= 1000 &&
+        (unsigned)r->similarity_milli >= config->similarity_threshold_milli;
     r->local_pass = r->accepted && session_key_fresh(&session->s_key);
     if (!r->inputs_valid)
         r->failure = AMBIENT_AUDIO_INVALID_INPUT;
@@ -338,11 +367,13 @@ exchange_failed:
 done:
     if (status < 0) {
         r->local_pass = 0;
-        if (r->failure == AMBIENT_AUDIO_OK || r->failure == AMBIENT_AUDIO_NOT_RUN)
+        if (r->failure == AMBIENT_AUDIO_OK ||
+            r->failure == AMBIENT_AUDIO_NOT_RUN)
             r->failure = AMBIENT_AUDIO_ABORTED;
     }
     session_ctl_timeout_restore(session->sock, &saved);
     unlink(local_path);
     unlink(peer_path);
+    rmdir(dir);
     return status;
 }

@@ -94,7 +94,10 @@ static int prove_dir(int sock, const session_key_t* key, unsigned dir,
         unsigned r_dir = chal[WT_HDR];
         unsigned r_round = chal[WT_HDR + 1] | (chal[WT_HDR + 2] << 8);
         if (r_dir != dir || r_round != i) return -1;
-        resp[0] = 'W'; resp[1] = 'T'; resp[2] = 'R'; resp[3] = WT_VER;
+        resp[0] = 'W';
+        resp[1] = 'T';
+        resp[2] = 'R';
+        resp[3] = WT_VER;
         resp[WT_HDR] = (unsigned char)dir;
         resp[WT_HDR + 1] = (unsigned char)(i & 0xff);
         resp[WT_HDR + 2] = (unsigned char)((i >> 8) & 0xff);
@@ -115,21 +118,27 @@ static void verify_dir(int sock, const session_key_t* key, unsigned dir,
     for (unsigned i = 1; i <= c->rounds; ++i) {
         unsigned char chal[WT_CHAL_SIZE], resp[WT_RESP_SIZE],
             expect[WIFI_TIMING_TAG_SIZE];
-        chal[0] = 'W'; chal[1] = 'T'; chal[2] = 'C'; chal[3] = WT_VER;
+        chal[0] = 'W';
+        chal[1] = 'T';
+        chal[2] = 'C';
+        chal[3] = WT_VER;
         chal[WT_HDR] = (unsigned char)dir;
         chal[WT_HDR + 1] = (unsigned char)(i & 0xff);
         chal[WT_HDR + 2] = (unsigned char)((i >> 8) & 0xff);
         if (RAND_bytes(chal + WT_HDR + 3, WIFI_TIMING_NONCE_SIZE) != 1) {
-            *aborted = 1; return;
+            *aborted = 1;
+            return;
         }
         uint64_t t0 = 0, t1 = 0;
         const char* failure = "none";
         int valid = 0, within = 0;
         uint64_t rtt = 0;
         if (freshness_now_us(&t0) || write_all(sock, chal, sizeof(chal))) {
-            failure = "io"; *aborted = 1;
+            failure = "io";
+            *aborted = 1;
         } else if (read_exact(sock, resp, sizeof(resp))) {
-            failure = "timeout"; *aborted = 1; /* no/late response or IO */
+            failure = "timeout";
+            *aborted = 1; /* no/late response or IO */
         } else {
             freshness_now_us(&t1);
             rtt = t1 - t0;
@@ -137,11 +146,13 @@ static void verify_dir(int sock, const session_key_t* key, unsigned dir,
             unsigned r_round = resp[WT_HDR + 1] | (resp[WT_HDR + 2] << 8);
             if (resp[0] != 'W' || resp[1] != 'T' || resp[2] != 'R' ||
                 resp[3] != WT_VER || r_dir != dir || r_round != i) {
-                failure = "mismatch"; *aborted = 1;
+                failure = "mismatch";
+                *aborted = 1;
             } else if (wt_tag(key, dir, i, chal + WT_HDR + 3, expect) ||
                        CRYPTO_memcmp(expect, resp + WT_HDR + 3,
                                      WIFI_TIMING_TAG_SIZE)) {
-                failure = "auth"; *aborted = 1;
+                failure = "auth";
+                *aborted = 1;
             } else {
                 valid = 1;
                 out->valid++;
@@ -221,8 +232,8 @@ int wifi_timing_run(int sock, const session_key_t* key, int initiator,
         if (m) {
             r->min_rtt_us = sorted[0];
             r->max_rtt_us = sorted[m - 1];
-            r->median_rtt_us = m % 2 ? sorted[m / 2]
-                                     : (sorted[m / 2 - 1] + sorted[m / 2]) / 2;
+            r->median_rtt_us =
+                m % 2 ? sorted[m / 2] : (sorted[m / 2 - 1] + sorted[m / 2]) / 2;
         }
     }
 
@@ -249,6 +260,8 @@ int wifi_timing_run(int sock, const session_key_t* key, int initiator,
         r->valid, r->within_deadline, (unsigned long long)r->min_rtt_us,
         (unsigned long long)r->median_rtt_us, (unsigned long long)r->max_rtt_us,
         (unsigned long long)c->deadline_us,
-        rc == 1 ? "PASS" : rc == 0 ? "FAIL" : "ABORT");
+        rc == 1   ? "PASS"
+        : rc == 0 ? "FAIL"
+                  : "ABORT");
     return rc;
 }

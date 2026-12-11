@@ -1,12 +1,9 @@
 #include "ultrasonic_echo.h"
 
-#include <errno.h>
 #include <openssl/crypto.h>
 #include <openssl/hmac.h>
 #include <openssl/rand.h>
 #include <string.h>
-#include <sys/socket.h>
-#include <sys/time.h>
 #include <time.h>
 
 #include "../physical_com/session_ctl.h"
@@ -185,8 +182,7 @@ static int run_verifier(SST_session_ctx_t* s, const ultrasonic_echo_config* c,
 }
 
 static int run_prover(SST_session_ctx_t* s, const ultrasonic_echo_audio* a,
-                      unsigned dir, unsigned delay_ms,
-                      ultrasonic_echo_result* r) {
+                      unsigned dir, ultrasonic_echo_result* r) {
     unsigned char msg[MSG_CHALLENGE_SIZE], done[MSG_DONE_SIZE];
     unsigned char payload[ULTRASONIC_ECHO_PAYLOAD_SIZE];
     if (recv_msg(s, MSG_CHALLENGE, msg, sizeof(msg)) || msg[MSG_HEADER] != dir)
@@ -195,7 +191,6 @@ static int run_prover(SST_session_ctx_t* s, const ultrasonic_echo_audio* a,
     payload[1] = (unsigned char)dir;
     if (ultrasonic_echo_tag(&s->s_key, dir, msg + MSG_HEADER + 1, payload + 2))
         return -1;
-    if (delay_ms) session_ctl_sleep_ms(delay_ms);
     if (a->tx(a->ctx, payload, sizeof(payload))) {
         SST_print_error("Ultrasound echo: audio playback failed.");
         return -1;
@@ -210,7 +205,7 @@ static int run_prover(SST_session_ctx_t* s, const ultrasonic_echo_audio* a,
 int ultrasonic_echo_run(SST_session_ctx_t* session,
                         const ultrasonic_echo_config* config, int initiator,
                         const ultrasonic_echo_audio* audio,
-                        unsigned prover_delay_ms, ultrasonic_echo_result* r) {
+                        ultrasonic_echo_result* r) {
     unsigned char mine[MSG_PARAMS_SIZE], theirs[MSG_PARAMS_SIZE];
     session_ctl_timeout saved = {0};
     int status = -1;
@@ -259,7 +254,7 @@ int ultrasonic_echo_run(SST_session_ctx_t* session,
             if (dir == ULTRASONIC_ECHO_DIR_TARGET_VERIFIES)
                 session_ctl_sleep_ms(TURNAROUND_MS);
             if (run_verifier(session, config, audio, dir, r)) goto done;
-        } else if (run_prover(session, audio, dir, prover_delay_ms, r)) {
+        } else if (run_prover(session, audio, dir, r)) {
             goto done;
         }
     }
