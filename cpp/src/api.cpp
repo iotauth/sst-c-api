@@ -76,6 +76,41 @@ void parse_distribution_key(distribution_key_t& parsed,
     std::memcpy(parsed.mac_key, buf + cur_index, mac_key_size);
 }
 
+// Reads the string value of `key` from Auth's cryptoSpec JSON, e.g. "cipher"
+// in {"cipher":"AES-128-CBC","mac":"SHA256"}.
+// @return false if the key is missing or its value is not a string.
+bool crypto_spec_value(const std::string& spec, const std::string& key,
+                       std::string& value) {
+    size_t pos = spec.find('"' + key + '"');
+    if (pos == std::string::npos) return false;
+    pos = spec.find_first_not_of(" \t\r\n:", pos + key.size() + 2);
+    if (pos == std::string::npos || spec[pos] != '"') return false;
+    size_t end = spec.find('"', pos + 1);
+    if (end == std::string::npos) return false;
+    value = spec.substr(pos + 1, end - pos - 1);
+    return true;
+}
+
+// Sets a session key's modes from Auth's cryptoSpec, as the C API does:
+// "cipher" selects the AES mode (CBC unless CTR or GCM), and "mac" SHA256
+// turns the HMAC on. Without "mac", the config's HmacMode applies.
+void apply_crypto_spec(const std::string& spec, const config_t& config,
+                       session_key_t& key) {
+    std::string value;
+    key.enc_mode = AES_128_CBC;
+    if (crypto_spec_value(spec, "cipher", value)) {
+        if (value == "AES-128-CTR") key.enc_mode = AES_128_CTR;
+        if (value == "AES-128-GCM") key.enc_mode = AES_128_GCM;
+    }
+    if (crypto_spec_value(spec, "mac", value) && value == "SHA256") {
+        key.hmac_mode = MAC_TYPE_SHA256;
+        key.no_hmac = false;
+    } else {
+        key.hmac_mode = config.hmac_mode;
+        key.no_hmac = config.no_hmac;
+    }
+}
+
 int connect_to_auth(const config_t& config) {
     int sock = connect_as_client(config.auth_ip_addr, config.auth_port_num);
     if (sock < 0) {
@@ -292,7 +327,7 @@ void SST_API::decrypt_auth_response(message::EntityRespMessage& resp,
     if (resp.has_distribution_key()) {
         save_distribution_key(resp.get_encrypted_distribution_key());
     }
-    resp.decrypt_and_parse(dist_key_, config_.session_key_enc_mode);
+    resp.decrypt_and_parse(dist_key_, config_.dist_key_enc_mode);
     LOG_DBG << "Reply nonce in response: "
             << to_hex(resp.get_entity_nonce().data(), NONCE_SIZE);
     if (std::memcmp(resp.get_entity_nonce().data(), entity_nonce, NONCE_SIZE) !=
@@ -345,11 +380,10 @@ SessionKeyList SST_API::request_session_keys_locked(
                                 SST_ErrorCode::Protocol);
         }
     }
-    // Key modes come from the config, not the serialized SessionKey fields.
+    // Key modes are not in the serialized SessionKey fields.
     for (int i = 0; i < keys.size(); i++) {
         session_key_t& key = keys.at(static_cast<size_t>(i));
-        key.enc_mode = config_.session_key_enc_mode;
-        key.hmac_mode = config_.hmac_mode;
+        apply_crypto_spec(resp.get_crypto_spec(), config_, key);
         key.perm_dist_key_mode = config_.perm_dist_key_mode;
     }
     return keys;
