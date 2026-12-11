@@ -14,25 +14,12 @@ add_library(sst-c-api STATIC
   ${CMAKE_CURRENT_LIST_DIR}/src/c_crypto.c
   ${CMAKE_CURRENT_LIST_DIR}/src/c_secure_comm.c
   ${CMAKE_CURRENT_LIST_DIR}/src/load_config.c
-  ${CMAKE_CURRENT_LIST_DIR}/src/ipfs.c
-  ${CMAKE_CURRENT_LIST_DIR}/physical_com/plan_json.c
-  ${CMAKE_CURRENT_LIST_DIR}/physical_com/session_ctl.c
-  ${CMAKE_CURRENT_LIST_DIR}/physical_com/freshness.c
-  ${CMAKE_CURRENT_LIST_DIR}/physical_com/hk.c
-  ${CMAKE_CURRENT_LIST_DIR}/ultrasonic_com/ultrasonic_echo.c
-  ${CMAKE_CURRENT_LIST_DIR}/ultrasonic_com/ultrasonic_echo_plan.c
-  ${CMAKE_CURRENT_LIST_DIR}/ambient_audio_com/ambient_audio.c
-  ${CMAKE_CURRENT_LIST_DIR}/ambient_audio_com/ambient_audio_plan.c
-  ${CMAKE_CURRENT_LIST_DIR}/physical_com/rssi_check.c
-  ${CMAKE_CURRENT_LIST_DIR}/uwb_com/uwb_range.c
-  ${CMAKE_CURRENT_LIST_DIR}/uwb_com/uwb_locate.c
-  ${CMAKE_CURRENT_LIST_DIR}/bluetooth_com/ble_adv_rssi.c)
+  ${CMAKE_CURRENT_LIST_DIR}/src/ipfs.c)
 
 set_target_properties(sst-c-api PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# Statically link OpenSSL into sst-c-api. libm (m) is needed by the plan
-# tokenizer and the UWB trilateration; PUBLIC so dependents link it too.
-target_link_libraries(sst-c-api PUBLIC OpenSSL::Crypto OpenSSL::SSL Threads::Threads m)
+# Statically link OpenSSL into sst-c-api
+target_link_libraries(sst-c-api PUBLIC OpenSSL::Crypto OpenSSL::SSL Threads::Threads)
 
 target_include_directories(sst-c-api PUBLIC
   $<INSTALL_INTERFACE:include>
@@ -101,45 +88,6 @@ add_executable(crypto_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/c_crypto_test.c)
 target_link_libraries(crypto_test PRIVATE sst-c-api)
 add_test(NAME crypto_test COMMAND crypto_test)
 
-add_executable(hk_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/hk_test.c)
-target_link_libraries(hk_test PRIVATE sst-c-api)
-target_compile_options(hk_test PRIVATE -UNDEBUG)
-add_test(NAME hk_test COMMAND hk_test)
-
-add_executable(freshness_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/freshness_test.c)
-target_link_libraries(freshness_test PRIVATE sst-c-api)
-target_compile_options(freshness_test PRIVATE -UNDEBUG)
-add_test(NAME freshness_test COMMAND freshness_test)
-
-add_executable(ultrasonic_echo_test ${CMAKE_CURRENT_SOURCE_DIR}/ultrasonic_com/ultrasonic_echo_test.c)
-target_link_libraries(ultrasonic_echo_test PRIVATE sst-c-api)
-target_compile_options(ultrasonic_echo_test PRIVATE -UNDEBUG)
-add_test(NAME ultrasonic_echo_test COMMAND ultrasonic_echo_test)
-
-add_executable(rssi_check_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/rssi_check_test.c)
-target_link_libraries(rssi_check_test PRIVATE sst-c-api)
-target_compile_options(rssi_check_test PRIVATE -UNDEBUG)
-add_test(NAME rssi_check_test COMMAND rssi_check_test)
-
-add_executable(wifi_rssi_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/wifi_rssi_test.c
-  ${CMAKE_CURRENT_SOURCE_DIR}/wifi_com/wifi_rssi.c)
-target_compile_options(wifi_rssi_test PRIVATE -UNDEBUG)
-add_test(NAME wifi_rssi_test COMMAND wifi_rssi_test)
-
-add_executable(ble_adv_rssi_test ${CMAKE_CURRENT_SOURCE_DIR}/bluetooth_com/ble_adv_rssi_test.c)
-target_link_libraries(ble_adv_rssi_test PRIVATE sst-c-api)
-target_compile_options(ble_adv_rssi_test PRIVATE -UNDEBUG)
-add_test(NAME ble_adv_rssi_test COMMAND ble_adv_rssi_test)
-
-add_executable(uwb_range_test ${CMAKE_CURRENT_SOURCE_DIR}/uwb_com/uwb_range_test.c)
-target_link_libraries(uwb_range_test PRIVATE sst-c-api)
-target_compile_options(uwb_range_test PRIVATE -UNDEBUG)
-add_test(NAME uwb_range_test COMMAND uwb_range_test)
-
-add_executable(uwb_locate_test ${CMAKE_CURRENT_SOURCE_DIR}/uwb_com/uwb_locate_test.c)
-target_link_libraries(uwb_locate_test PRIVATE sst-c-api)
-target_compile_options(uwb_locate_test PRIVATE -UNDEBUG)
-add_test(NAME uwb_locate_test COMMAND uwb_locate_test)
 add_executable(resource_cleanup_test tests/resource_cleanup_test.c)
 target_link_libraries(resource_cleanup_test PRIVATE sst-c-api)
 add_test(NAME resource_cleanup_test COMMAND resource_cleanup_test ${CMAKE_CURRENT_BINARY_DIR})
@@ -159,3 +107,10 @@ add_executable(udp_server_cleanup_test tests/udp_server_cleanup_test.c)
 target_link_libraries(udp_server_cleanup_test PRIVATE sst-c-api)
 add_test(NAME udp_server_cleanup_test COMMAND udp_server_cleanup_test)
 set_tests_properties(udp_server_cleanup_test PROPERTIES TIMEOUT 15)
+
+# Physical-context checks (physical/): off by default, so the core library and
+# its users build without them. examples/physical_presence turns this on.
+option(SST_BUILD_PHYSICAL "Build the physical-context library and its tests" OFF)
+if(SST_BUILD_PHYSICAL)
+  add_subdirectory(physical)
+endif()

@@ -11,16 +11,16 @@
 #include "temp_sensor.h"
 
 #ifdef HAVE_GGWAVE_TRANSPORT
-#include "../../ultrasonic_com/ggwave_sst_handshake.h"
+#include "../../physical/ultrasonic_com/ggwave_sst_handshake.h"
 #endif
 #ifdef HAVE_IR_TRANSPORT
-#include "../../ir_com/ir_sst_handshake.h"
+#include "../../physical/ir_com/ir_sst_handshake.h"
 #endif
 #ifdef HAVE_LIFI_TRANSPORT
-#include "../../lifi_com/lifi_sst_handshake.h"
+#include "../../physical/lifi_com/lifi_sst_handshake.h"
 #endif
 #ifdef HAVE_BT_TRANSPORT
-#include "../../bluetooth_com/bt_sst_handshake.h"
+#include "../../physical/bluetooth_com/bt_sst_handshake.h"
 #endif
 
 // Listens on the given TCP port and accepts one incoming connection.

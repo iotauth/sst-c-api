@@ -7,8 +7,8 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "../../physical_com/freshness.h"
-#include "../../physical_com/plan_json.h"
+#include "../../physical/physical_com/freshness.h"
+#include "../../physical/physical_com/plan_json.h"
 #include "../../src/c_common.h"
 
 /* Locker-side target-local environment checks read from an ESP32 (MicroPython)

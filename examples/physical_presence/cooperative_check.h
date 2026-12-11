@@ -2,35 +2,35 @@
 #define PHYSICAL_PRESENCE_COOPERATIVE_CHECK_H
 #include <string.h>
 
-#include "../../ambient_audio_com/ambient_audio.h"
-#include "../../bluetooth_com/ble_adv_rssi.h"
-#include "../../bluetooth_com/ble_timing.h"
-#include "../../bluetooth_com/bt_link.h"
-#include "../../physical_com/freshness.h"
-#include "../../physical_com/hk.h"
-#include "../../physical_com/plan_json.h"
-#include "../../physical_com/rssi_check.h"
-#include "../../physical_com/session_ctl.h"
-#include "../../ultrasonic_com/ultrasonic_echo.h"
-#include "../../uwb_com/uwb_cli_dev.h"
-#include "../../uwb_com/uwb_locate.h"
-#include "../../wifi_com/wifi_rssi.h"
-#include "../../wifi_com/wifi_timing.h"
+#include "../../physical/ambient_audio_com/ambient_audio.h"
+#include "../../physical/bluetooth_com/ble_adv_rssi.h"
+#include "../../physical/bluetooth_com/ble_timing.h"
+#include "../../physical/bluetooth_com/bt_link.h"
+#include "../../physical/physical_com/freshness.h"
+#include "../../physical/physical_com/hk.h"
+#include "../../physical/physical_com/plan_json.h"
+#include "../../physical/physical_com/rssi_check.h"
+#include "../../physical/physical_com/session_ctl.h"
+#include "../../physical/ultrasonic_com/ultrasonic_echo.h"
+#include "../../physical/uwb_com/uwb_cli_dev.h"
+#include "../../physical/uwb_com/uwb_locate.h"
+#include "../../physical/wifi_com/wifi_rssi.h"
+#include "../../physical/wifi_com/wifi_timing.h"
 #include "qr_io.h"
 #ifdef HAVE_BT_TRANSPORT
-#include "../../bluetooth_com/bt_adv_radio.h"
+#include "../../physical/bluetooth_com/bt_adv_radio.h"
 #endif
 #ifdef HAVE_IR_TRANSPORT
-#include "../../ir_com/ir_sst_handshake.h"
+#include "../../physical/ir_com/ir_sst_handshake.h"
 #endif
 #ifdef HAVE_LIFI_TRANSPORT
-#include "../../lifi_com/lifi_sst_handshake.h"
+#include "../../physical/lifi_com/lifi_sst_handshake.h"
 #endif
 #ifdef HAVE_GGWAVE_TRANSPORT
-#include "../../ultrasonic_com/ultrasonic_audio.h"
+#include "../../physical/ultrasonic_com/ultrasonic_audio.h"
 #endif
 #ifdef HAVE_AMBIENT_AUDIO
-#include "../../ambient_audio_com/ambient_audio_device.h"
+#include "../../physical/ambient_audio_com/ambient_audio_device.h"
 #endif
 
 typedef struct {

@@ -7,13 +7,13 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "../../physical_com/freshness.h"
-#include "../../physical_com/plan_json.h"
-#include "../../physical_com/session_ctl.h"
+#include "../../physical/physical_com/freshness.h"
+#include "../../physical/physical_com/plan_json.h"
+#include "../../physical/physical_com/session_ctl.h"
 #include "../../src/c_common.h"
 #include "cooperative_check.h"
 #ifdef HAVE_LIFI_TRANSPORT
-#include "../../lifi_com/lifi_sst_handshake.h"
+#include "../../physical/lifi_com/lifi_sst_handshake.h"
 #endif
 
 /* Command line shared by robot and locker. */
