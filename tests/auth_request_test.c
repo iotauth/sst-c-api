@@ -68,7 +68,7 @@ static void check_request(SST_ctx_t* ctx, int public_key, int key_request) {
                   body + 1 + name_length, body_length - 1 - name_length,
                   ctx->dist_key.mac_key, ctx->dist_key.mac_key_size,
                   ctx->dist_key.cipher_key, ctx->dist_key.cipher_key_size,
-                  AES_128_CBC_IV_SIZE, ctx->dist_key.enc_mode, USE_HMAC,
+                  AES_128_CBC_IV_SIZE, ctx->dist_key.enc_mode, false,
                   &plaintext, &decrypted_length) == 0);
         plaintext_length = decrypted_length;
     }

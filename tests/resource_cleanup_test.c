@@ -88,9 +88,8 @@ static void test_config_cleanup(const char* path) {
     CHECK(config.auth_port_num == 21900 &&
           config.entity_server_port_num == 21100);
     CHECK(config.file_system_manager_port_num == 22100);
-    CHECK(config.hmac_mode == NO_HMAC);
+    CHECK(config.no_hmac);
     CHECK(config.perm_dist_key_mode == USE_PERMANENT_DIST_KEY);
-    CHECK(config.session_key_enc_mode == AES_128_GCM);
     CHECK(config.dist_key_enc_mode == AES_128_CTR);
     CHECK(strcmp(config.dist_cipher_key_path, "cipher.key") == 0);
     CHECK(strcmp(config.dist_mac_key_path, "mac.key") == 0);
@@ -159,7 +158,7 @@ static void test_handshake_cleanup(void) {
     client.key.cipher_key_size = 16;
     client.key.mac_key_size = 32;
     client.key.enc_mode = AES_128_CBC;
-    client.key.hmac_mode = USE_HMAC;
+    client.key.no_hmac = false;
     session_key_list_t* keys = init_empty_session_key_list();
     CHECK(keys != NULL);
     CHECK(add_session_key_to_list(&client.key, keys) >= 0);

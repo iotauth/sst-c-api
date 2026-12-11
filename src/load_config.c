@@ -144,13 +144,13 @@ static int parse_config_value(config_t* c, config_type_t type,
             c->numkey = atoi(value);
             return 0;
         case SESSION_KEY_ENCRYPTION_MODE:
-            // Preserve the default for unrecognized session modes, as before.
-            (void)parse_encryption_mode(value, &c->session_key_enc_mode);
+            // The session key's mode comes from Auth's cryptoSpec instead.
+            SST_print_debug("Session key encryption mode: %s (Ignored)", value);
             return 0;
         case HMAC_MODE:
             enabled = parse_enabled(value);
             if (enabled < 0) return -1;
-            c->hmac_mode = enabled ? USE_HMAC : NO_HMAC;
+            c->no_hmac = !enabled;
             return 0;
         case PERMANENT_DIST_KEY_MODE:
             enabled = parse_enabled(value);
@@ -237,11 +237,11 @@ int load_config(config_t* c, const char* path) {
         return -1;
     }
     c->purpose_index = 0;
-    c->hmac_mode = USE_HMAC;
+    c->hmac_mode = MAC_TYPE_SHA256;  // Default HMAC mode.
+    c->no_hmac = false;              // Default with HMAC.
     c->perm_dist_key_mode = NO_PERMANENT_DIST_KEY;
     c->dist_cipher_key_path[0] = '\0';
     c->dist_mac_key_path[0] = '\0';
-    c->session_key_enc_mode = AES_128_CBC;
     c->dist_key_enc_mode = AES_128_CBC;
     int result = parse_config_stream(c, stream);
     fclose(stream);
