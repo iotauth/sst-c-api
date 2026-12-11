@@ -302,7 +302,7 @@ static unsigned int parse_session_key(session_key_t* ret, unsigned char* buf) {
 // @param buf_length length of buf
 // @param reply_nonce nonce to compare with
 // @param session_key_list session key list struct
-static int parse_session_key_response(SST_ctx_t* ctx, unsigned char* buf,
+static int parse_session_key_response(unsigned char* buf,
                                       unsigned int buf_length,
                                       unsigned char* reply_nonce,
                                       session_key_list_t* session_key_list) {
@@ -664,7 +664,7 @@ static int parse_auth_key_response(SST_ctx_t* ctx, unsigned char* data,
         return -1;
     }
     unsigned char reply_nonce[NONCE_SIZE];
-    int result = parse_session_key_response(ctx, decrypted, decrypted_length,
+    int result = parse_session_key_response(decrypted, decrypted_length,
                                             reply_nonce, keys);
     free(decrypted);
     if (result < 0) return -1;
