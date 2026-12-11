@@ -253,7 +253,7 @@ int parse_json_string_value(const char* json_str, const char* key,
 
 // Extracts a nested JSON object value for a given key from a JSON object
 // string, e.g. extracts {"method":"TCP","parameters":{...}} for key
-// "CO_LOCATION" from {"verificationPlan":{"CO_LOCATION":{...},...}}.
+// "PROXIMITY" from {"verificationPlan":{"PROXIMITY":{...},...}}.
 // @param json_str The JSON string to parse.
 // @param key The key to look for.
 // @param value_buf Buffer to store the extracted object substring (including

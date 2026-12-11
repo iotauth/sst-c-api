@@ -122,6 +122,11 @@ session_key_list_t* get_session_key_with_index(
 session_key_list_t* get_session_key_with_purpose(
     SST_ctx_t* ctx, const char* purpose,
     session_key_list_t* existing_s_key_list) {
+    if (purpose == NULL || strlen(purpose) > MAX_PURPOSE_LENGTH) {
+        SST_print_error("Purpose must be at most %d bytes.",
+                        MAX_PURPOSE_LENGTH);
+        return NULL;
+    }
     snprintf(ctx->purpose_for_requesting_key,
              sizeof(ctx->purpose_for_requesting_key), "%s", purpose);
     return get_session_key_internal(ctx, existing_s_key_list);
@@ -137,11 +142,13 @@ session_key_list_t* get_session_key(SST_ctx_t* ctx,
 // challenge has a "handshakeTransport" decision whose selected method is
 // "TCP" with a host/port, Auth chose that as the transport for the SST
 // handshake with this specific target (this is independent of any physical
-// presence verification check, e.g. CO_LOCATION, even though both may draw
+// presence verification check, e.g. PROXIMITY, even though both may draw
 // on the same capabilities). Otherwise (no such decision, e.g. a session key
 // unrelated to physical presence, or a selected method other than TCP), this
 // falls back to the entity's static per-config address, so existing behavior
-// is unchanged when there is nothing to decide.
+// is unchanged when there is nothing to decide. A TCP decision whose host is
+// not an IPv4 address or whose port is out of range is logged and also falls
+// back to the config address.
 // @param s_key session key struct received by Auth
 // @param ctx config struct obtained from load_config()
 // @param out_host Buffer to receive the resolved host.
@@ -162,8 +169,18 @@ static void resolve_target_server_address(session_key_t* s_key, SST_ctx_t* ctx,
             0 &&
         parse_json_string_value(check_obj, "port", port_str,
                                 sizeof(port_str)) == 0) {
-        *out_port = atoi(port_str);
-        return;
+        struct in_addr addr;
+        char* end = NULL;
+        long port = strtol(port_str, &end, 10);
+        if (inet_pton(AF_INET, out_host, &addr) == 1 && end != port_str &&
+            *end == '\0' && port >= 1 && port <= 65535) {
+            *out_port = (int)port;
+            return;
+        }
+        SST_print_error(
+            "Unusable handshakeTransport address %s:%s; using the config "
+            "address.",
+            out_host, port_str);
     }
     snprintf(out_host, out_host_size, "%s",
              (const char*)ctx->config.entity_server_ip_addr);

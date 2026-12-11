@@ -227,21 +227,24 @@ static int read_from_socket_with_type(int socket, int type, unsigned char* buf,
     return -1;
 }
 
+// Reads a variable length integer one byte at a time into buf, which holds
+// max_length bytes. EOF, a read error, or a longer integer is an error.
 static int read_variable_length_one_byte_each(int socket, int type,
-                                              unsigned char* buf) {
-    int length = 1;
-    int received_buf_length = read_from_socket_with_type(socket, type, buf, 1);
-    if (received_buf_length < 0) {
-        SST_print_error(
-            "Socket read error in read_variable_length_one_byte_each().");
-        return -1;
+                                              unsigned char* buf,
+                                              int max_length) {
+    for (int length = 0; length < max_length; length++) {
+        if (read_from_socket_with_type(socket, type, buf + length, 1) != 1) {
+            SST_print_error(
+                "Socket read error in read_variable_length_one_byte_each().");
+            return -1;
+        }
+        if (buf[length] <= 127) {
+            return length + 1;
+        }
     }
-    if (buf[0] > 127) {
-        return length +
-               read_variable_length_one_byte_each(socket, type, buf + 1);
-    } else {
-        return length;
-    }
+    SST_print_error("Variable length integer longer than %d bytes.",
+                    max_length);
+    return -1;
 }
 
 static int read_tcp_payload(int socket, int type, unsigned char* message_type,
@@ -264,7 +267,8 @@ static int read_tcp_payload(int socket, int type, unsigned char* message_type,
     *message_type = received_buf[0];
     // Read one bytes each, until the variable length buffer ends.
     int var_length_buf_size = read_variable_length_one_byte_each(
-        socket, type, received_buf + MESSAGE_TYPE_SIZE);
+        socket, type, received_buf + MESSAGE_TYPE_SIZE,
+        MAX_PAYLOAD_BUF_SIZE - MESSAGE_TYPE_SIZE);
     if (var_length_buf_size < 0) {
         SST_print_error("Failed to read_variable_length_one_byte_each().");
         return -1;
@@ -743,9 +747,10 @@ int parse_json_string_value(const char* json_str, const char* key,
             cur++;
             c = *cur;
         }
-        if (out_idx + 1 < value_buf_size) {
-            value_buf[out_idx++] = c;
+        if (out_idx + 1 >= value_buf_size) {
+            return -1;  // Value does not fit in value_buf.
         }
+        value_buf[out_idx++] = c;
         cur++;
     }
     if (*cur != '\"') {
@@ -813,7 +818,7 @@ int extract_json_object_value(const char* json_str, const char* key,
 
     size_t len = (size_t)(cur - start);
     if (len >= value_buf_size) {
-        len = value_buf_size - 1;
+        return -1;  // Object does not fit in value_buf.
     }
     memcpy(value_buf, start, len);
     value_buf[len] = '\0';

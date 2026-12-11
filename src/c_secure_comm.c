@@ -190,7 +190,9 @@ static void parse_distribution_key(distribution_key_t* parsed_distribution_key,
 // @param crypto_spec The cryptoSpec JSON string to parse.
 // @param ctx The SST_ctx_t to get the config.
 // @param s_key The target session key to set the modes.
-static void update_enc_mode_and_hmac_mode_to_session_key(
+// @return 0 on success, -1 if the cryptoSpec carries a challenge that is
+// malformed or does not fit in s_key->challenge.
+static int update_enc_mode_and_hmac_mode_to_session_key(
     unsigned char* crypto_spec, SST_ctx_t* ctx, session_key_t* s_key) {
     if (crypto_spec != NULL) {
         char cipher_val[64] = {0};
@@ -227,10 +229,16 @@ static void update_enc_mode_and_hmac_mode_to_session_key(
             s_key->no_hmac = ctx->config.no_hmac;
         }
 
-        if (parse_json_string_value((const char*)crypto_spec, "challenge",
+        s_key->challenge[0] = '\0';
+        // A challenge that is present but unreadable must not be dropped:
+        // an empty challenge means "no required checks" to the action gate.
+        if (strstr((const char*)crypto_spec, "\"challenge\"") != NULL &&
+            parse_json_string_value((const char*)crypto_spec, "challenge",
                                     s_key->challenge,
                                     sizeof(s_key->challenge)) != 0) {
-            s_key->challenge[0] = '\0';
+            SST_print_error(
+                "Malformed or oversized verification plan in cryptoSpec.");
+            return -1;
         }
     } else {
         s_key->enc_mode = AES_128_CBC;
@@ -238,6 +246,7 @@ static void update_enc_mode_and_hmac_mode_to_session_key(
         s_key->no_hmac = ctx->config.no_hmac;
         s_key->challenge[0] = '\0';
     }
+    return 0;
 }
 
 // Used in parse_session_key_response() for index.
@@ -258,9 +267,20 @@ static unsigned char* parse_string_param(unsigned char* buf,
             "Buffer size of the variable length integer cannot be 0.");
         return NULL;
     }
+    if ((unsigned int)offset + var_len_int_buf_size > buf_length ||
+        num > buf_length - offset - var_len_int_buf_size) {
+        SST_print_error("String parameter longer than the buffer.");
+        return NULL;
+    }
     *return_to_length = num + var_len_int_buf_size;
-    unsigned char* return_to = (unsigned char*)malloc(*return_to_length);
+    // NUL-terminated: the cryptoSpec is read as a C string.
+    unsigned char* return_to = (unsigned char*)malloc(num + 1);
+    if (return_to == NULL) {
+        SST_print_error("Failed malloc().");
+        return NULL;
+    }
     memcpy(return_to, buf + offset + var_len_int_buf_size, num);
+    return_to[num] = '\0';
     return return_to;
 }
 
@@ -322,8 +342,11 @@ static int parse_session_key_response(SST_ctx_t* ctx, unsigned char* buf,
     for (unsigned int i = 0; i < session_key_list_length; i++) {
         buf = buf + buf_idx;
         buf_idx = parse_session_key(&session_key_list->s_key[i], buf);
-        update_enc_mode_and_hmac_mode_to_session_key(
-            ret, ctx, &session_key_list->s_key[i]);
+        if (update_enc_mode_and_hmac_mode_to_session_key(
+                ret, ctx, &session_key_list->s_key[i]) < 0) {
+            free(ret);
+            return -1;
+        }
     }
     free(ret);
     session_key_list->num_key = (int)session_key_list_length;
@@ -654,8 +677,8 @@ static int parse_auth_key_response(SST_ctx_t* ctx, unsigned char* data,
     if (symmetric_decrypt_authenticate(
             data, length, ctx->dist_key.mac_key, ctx->dist_key.mac_key_size,
             ctx->dist_key.cipher_key, ctx->dist_key.cipher_key_size,
-            AES_128_CBC_IV_SIZE, ctx->config.dist_key_enc_mode,
-            ctx->config.no_hmac, &decrypted, &decrypted_length) < 0) {
+            AES_128_CBC_IV_SIZE, ctx->config.dist_key_enc_mode, false,
+            &decrypted, &decrypted_length) < 0) {
         SST_print_error("Failed to decrypt session key response.");
         return -1;
     }
