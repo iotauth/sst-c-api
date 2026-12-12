@@ -129,7 +129,7 @@ static unsigned char* serialize_session_key_req_with_distribution_key(
             serialized, serialized_length, dist_key->mac_key,
             dist_key->mac_key_size, dist_key->cipher_key,
             dist_key->cipher_key_size, AES_128_CBC_IV_SIZE, dist_key->enc_mode,
-            false, &temp, &temp_length) < 0) {
+            USE_HMAC, &temp, &temp_length) < 0) {
         SST_print_error(
             "Error during encryption while "
             "symmetric_encrypt_authenticate().");
@@ -194,8 +194,7 @@ static void parse_distribution_key(distribution_key_t* parsed_distribution_key,
 static int update_enc_mode_and_hmac_mode_to_session_key(
     unsigned char* crypto_spec, session_key_t* s_key) {
     s_key->enc_mode = AES_128_CBC;
-    s_key->hmac_mode = MAC_TYPE_SHA256;
-    s_key->no_hmac = false;
+    s_key->hmac_mode = USE_HMAC;
     if (crypto_spec == NULL) {
         return 0;
     }
@@ -220,7 +219,7 @@ static int update_enc_mode_and_hmac_mode_to_session_key(
     if (parse_json_string_value((const char*)crypto_spec, "mac", mac_val,
                                 sizeof(mac_val)) == 0) {
         if (strcmp(mac_val, "NONE") == 0) {
-            s_key->no_hmac = true;
+            s_key->hmac_mode = NO_HMAC;
         } else if (strcmp(mac_val, "SHA256") != 0) {
             SST_print_error("Unsupported MAC in Auth's cryptoSpec: %s.",
                             mac_val);
@@ -497,7 +496,7 @@ unsigned char* parse_handshake_1(session_key_t* s_key,
     if (symmetric_encrypt_authenticate(
             indicator_entity_nonce, 1 + HS_NONCE_SIZE, s_key->mac_key,
             MAC_KEY_SIZE, s_key->cipher_key, CIPHER_KEY_SIZE,
-            AES_128_CBC_IV_SIZE, s_key->enc_mode, s_key->no_hmac, &encrypted,
+            AES_128_CBC_IV_SIZE, s_key->enc_mode, s_key->hmac_mode, &encrypted,
             &encrypted_length) < 0) {
         SST_print_error("Failed to symmetric_encrypt_authenticate().");
         return NULL;
@@ -522,7 +521,7 @@ unsigned char* check_handshake_2_send_handshake_3(unsigned char* data_buf,
     if (symmetric_decrypt_authenticate(
             data_buf, data_buf_length, s_key->mac_key, MAC_KEY_SIZE,
             s_key->cipher_key, CIPHER_KEY_SIZE, AES_128_CBC_IV_SIZE,
-            s_key->enc_mode, s_key->no_hmac, &decrypted,
+            s_key->enc_mode, s_key->hmac_mode, &decrypted,
             &decrypted_length) < 0) {
         SST_print_error("Error during decryption in checking handshake2.");
         return NULL;
@@ -554,7 +553,7 @@ unsigned char* check_handshake_2_send_handshake_3(unsigned char* data_buf,
     if (symmetric_encrypt_authenticate(
             buf, HS_INDICATOR_SIZE, s_key->mac_key, MAC_KEY_SIZE,
             s_key->cipher_key, CIPHER_KEY_SIZE, AES_128_CBC_IV_SIZE,
-            s_key->enc_mode, s_key->no_hmac, &ret, ret_length) < 0) {
+            s_key->enc_mode, s_key->hmac_mode, &ret, ret_length) < 0) {
         SST_print_error("Error during encryption while send_handshake_3.");
         return NULL;
     }
@@ -575,7 +574,7 @@ int send_SECURE_COMM_message(char* msg, unsigned int msg_length,
     unsigned int estimate_encrypted_length =
         get_expected_encrypted_total_length(
             SEQ_NUM_SIZE + msg_length, AES_128_IV_SIZE, MAC_KEY_SHA256_SIZE,
-            session_ctx->s_key.enc_mode, session_ctx->s_key.no_hmac);
+            session_ctx->s_key.enc_mode, session_ctx->s_key.hmac_mode);
     unsigned char encrypted_stack[estimate_encrypted_length];
     unsigned int encrypted_length;
     if (encrypt_buf_with_session_key_without_malloc(
@@ -614,7 +613,7 @@ int decrypt_received_message(unsigned char* encrypted_data,
             encrypted_data, encrypted_data_length, session_ctx->s_key.mac_key,
             MAC_KEY_SIZE, session_ctx->s_key.cipher_key, CIPHER_KEY_SIZE,
             AES_128_CBC_IV_SIZE, session_ctx->s_key.enc_mode,
-            session_ctx->s_key.no_hmac, decrypted_data,
+            session_ctx->s_key.hmac_mode, decrypted_data,
             decrypted_buf_length) < 0) {
         SST_print_error(
             "Failed to symmetric_decrypt_authenticate_without_malloc().");
@@ -658,7 +657,7 @@ static int parse_auth_key_response(SST_ctx_t* ctx, unsigned char* data,
     if (symmetric_decrypt_authenticate(
             data, length, ctx->dist_key.mac_key, ctx->dist_key.mac_key_size,
             ctx->dist_key.cipher_key, ctx->dist_key.cipher_key_size,
-            AES_128_CBC_IV_SIZE, ctx->config.dist_key_enc_mode, false,
+            AES_128_CBC_IV_SIZE, ctx->config.dist_key_enc_mode, USE_HMAC,
             &decrypted, &decrypted_length) < 0) {
         SST_print_error("Failed to decrypt session key response.");
         return -1;
@@ -782,7 +781,7 @@ unsigned char* check_handshake1_send_handshake2(
             received_buf + SESSION_KEY_ID_SIZE,
             received_buf_length - SESSION_KEY_ID_SIZE, s_key->mac_key,
             MAC_KEY_SIZE, s_key->cipher_key, CIPHER_KEY_SIZE,
-            AES_128_CBC_IV_SIZE, s_key->enc_mode, s_key->no_hmac, &decrypted,
+            AES_128_CBC_IV_SIZE, s_key->enc_mode, s_key->hmac_mode, &decrypted,
             &decrypted_length) < 0) {
         SST_print_error(
             "Failed to symmetric_decrypt_authenticate(). Error during "
@@ -813,7 +812,7 @@ unsigned char* check_handshake1_send_handshake2(
     if (symmetric_encrypt_authenticate(
             buf, HS_INDICATOR_SIZE, s_key->mac_key, MAC_KEY_SIZE,
             s_key->cipher_key, CIPHER_KEY_SIZE, AES_128_CBC_IV_SIZE,
-            s_key->enc_mode, s_key->no_hmac, &ret, ret_length) < 0) {
+            s_key->enc_mode, s_key->hmac_mode, &ret, ret_length) < 0) {
         SST_print_error(
             "Failed symmetric_encrypt_authenticate(). Error during encryption "
             "while sending handshake2.");
@@ -919,7 +918,7 @@ int encrypt_or_decrypt_buf_with_session_key(
             if (symmetric_encrypt_authenticate(
                     input, input_length, s_key->mac_key, s_key->mac_key_size,
                     s_key->cipher_key, s_key->cipher_key_size,
-                    AES_128_CBC_IV_SIZE, s_key->enc_mode, s_key->no_hmac,
+                    AES_128_CBC_IV_SIZE, s_key->enc_mode, s_key->hmac_mode,
                     output, output_length) < 0) {
                 SST_print_error(
                     "Failed to symmetric_encrypt_authenticate(). Error during "
@@ -932,7 +931,7 @@ int encrypt_or_decrypt_buf_with_session_key(
             if (symmetric_decrypt_authenticate(
                     input, input_length, s_key->mac_key, s_key->mac_key_size,
                     s_key->cipher_key, s_key->cipher_key_size,
-                    AES_128_CBC_IV_SIZE, s_key->enc_mode, s_key->no_hmac,
+                    AES_128_CBC_IV_SIZE, s_key->enc_mode, s_key->hmac_mode,
                     output, output_length) < 0) {
                 SST_print_error(
                     "Failed to symmetric_decrypt_authenticate(). Error during "
@@ -955,7 +954,7 @@ int encrypt_or_decrypt_buf_with_session_key_without_malloc(
             if (symmetric_encrypt_authenticate_without_malloc(
                     input, input_length, s_key->mac_key, s_key->mac_key_size,
                     s_key->cipher_key, s_key->cipher_key_size,
-                    AES_128_CBC_IV_SIZE, s_key->enc_mode, s_key->no_hmac,
+                    AES_128_CBC_IV_SIZE, s_key->enc_mode, s_key->hmac_mode,
                     output, output_length) < 0) {
                 SST_print_error(
                     "Failed to "
@@ -968,7 +967,7 @@ int encrypt_or_decrypt_buf_with_session_key_without_malloc(
             if (symmetric_decrypt_authenticate_without_malloc(
                     input, input_length, s_key->mac_key, s_key->mac_key_size,
                     s_key->cipher_key, s_key->cipher_key_size,
-                    AES_128_CBC_IV_SIZE, s_key->enc_mode, s_key->no_hmac,
+                    AES_128_CBC_IV_SIZE, s_key->enc_mode, s_key->hmac_mode,
                     output, output_length) < 0) {
                 SST_print_error(
                     "Failed to "

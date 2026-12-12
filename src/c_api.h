@@ -3,7 +3,6 @@
 
 #include <arpa/inet.h>
 #include <pthread.h>
-#include <stdbool.h>
 
 #define DIST_KEY_EXPIRATION_TIME_SIZE 6
 #define KEY_EXPIRATION_TIME_SIZE 6
@@ -31,10 +30,9 @@ typedef enum {
     AES_128_GCM,
 } AES_encryption_mode_t;
 
-// MAC algorithm of a key. Whether a MAC is attached at all is the separate
-// no_hmac flag of session_key_t.
 typedef enum {
-    MAC_TYPE_SHA256,
+    USE_HMAC,
+    NO_HMAC,
 } hmac_mode_t;
 
 typedef enum {
@@ -51,8 +49,7 @@ typedef struct {
     unsigned char cipher_key[MAX_CIPHER_KEY_SIZE];
     unsigned int cipher_key_size;
     AES_encryption_mode_t enc_mode;
-    hmac_mode_t hmac_mode;
-    bool no_hmac;  // From Auth's cryptoSpec: "mac":"NONE".
+    hmac_mode_t hmac_mode;  // From Auth's cryptoSpec: "mac":"NONE" is NO_HMAC.
     perm_dist_key_mode_t perm_dist_key_mode;
 } session_key_t;
 

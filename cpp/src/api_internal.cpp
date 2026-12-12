@@ -226,13 +226,13 @@ int symmetric_encrypt_authenticate(const unsigned char* buf,
                                    const SymmetricKeyView& key, Bytes& ret) {
     unsigned int expected = Crypto::get_expected_encrypted_total_length(
         buf_length, AES_128_CBC_IV_SIZE, key.mac_key_size, key.enc_mode,
-        key.no_hmac);
+        key.hmac_mode);
     ret.assign(expected, 0);
     unsigned int ret_length = 0;
     if (Crypto::symmetric_encrypt_authenticate(
             buf, buf_length, key.mac_key, key.mac_key_size, key.cipher_key,
-            key.cipher_key_size, AES_128_CBC_IV_SIZE, key.enc_mode, key.no_hmac,
-            ret.data(), &ret_length) < 0) {
+            key.cipher_key_size, AES_128_CBC_IV_SIZE, key.enc_mode,
+            key.hmac_mode, ret.data(), &ret_length) < 0) {
         return -1;
     }
     ret.resize(ret_length);
@@ -240,9 +240,10 @@ int symmetric_encrypt_authenticate(const unsigned char* buf,
 }
 
 bool check_encrypted_length(unsigned int buf_length, unsigned int mac_key_size,
-                            AES_encryption_mode_t enc_mode, bool no_hmac) {
+                            AES_encryption_mode_t enc_mode,
+                            hmac_mode_t hmac_mode) {
     unsigned int overhead = AES_128_CBC_IV_SIZE;
-    if (!no_hmac) {
+    if (hmac_mode == USE_HMAC) {
         overhead += mac_key_size;
     }
     if (enc_mode == AES_128_GCM) {
@@ -267,20 +268,20 @@ int symmetric_decrypt_authenticate(const unsigned char* buf,
                                    unsigned int buf_length,
                                    const SymmetricKeyView& key, Bytes& ret) {
     if (!check_encrypted_length(buf_length, key.mac_key_size, key.enc_mode,
-                                key.no_hmac)) {
+                                key.hmac_mode)) {
         return -1;
     }
     unsigned int expected = Crypto::get_expected_decrypted_maximum_length(
         buf_length, AES_128_CBC_IV_SIZE, key.mac_key_size, key.enc_mode,
-        key.no_hmac);
+        key.hmac_mode);
     // One extra block: EVP_DecryptUpdate may emit a full block before the
     // padding is stripped by EVP_DecryptFinal_ex.
     ret.assign(expected + AES_128_CBC_IV_SIZE, 0);
     unsigned int ret_length = 0;
     if (Crypto::symmetric_decrypt_authenticate(
             buf, buf_length, key.mac_key, key.mac_key_size, key.cipher_key,
-            key.cipher_key_size, AES_128_CBC_IV_SIZE, key.enc_mode, key.no_hmac,
-            ret.data(), &ret_length) < 0) {
+            key.cipher_key_size, AES_128_CBC_IV_SIZE, key.enc_mode,
+            key.hmac_mode, ret.data(), &ret_length) < 0) {
         return -1;
     }
     ret.resize(ret_length);

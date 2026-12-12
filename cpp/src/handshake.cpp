@@ -104,7 +104,7 @@ int handshake_encrypt(const unsigned char* buf, unsigned int buf_length,
     return symmetric_encrypt_authenticate(
         buf, buf_length,
         {s_key.mac_key, MAC_KEY_SIZE, s_key.cipher_key, CIPHER_KEY_SIZE,
-         s_key.enc_mode, s_key.no_hmac},
+         s_key.enc_mode, s_key.hmac_mode},
         ret);
 }
 
@@ -113,7 +113,7 @@ int handshake_decrypt(const unsigned char* buf, unsigned int buf_length,
     return symmetric_decrypt_authenticate(
         buf, buf_length,
         {s_key.mac_key, MAC_KEY_SIZE, s_key.cipher_key, CIPHER_KEY_SIZE,
-         s_key.enc_mode, s_key.no_hmac},
+         s_key.enc_mode, s_key.hmac_mode},
         ret);
 }
 

@@ -156,7 +156,7 @@ static void test_handshake_cleanup(void) {
     client.key.cipher_key_size = 16;
     client.key.mac_key_size = 32;
     client.key.enc_mode = AES_128_CBC;
-    client.key.no_hmac = false;
+    client.key.hmac_mode = USE_HMAC;
     session_key_list_t* keys = init_empty_session_key_list();
     CHECK(keys != NULL);
     CHECK(add_session_key_to_list(&client.key, keys) >= 0);
