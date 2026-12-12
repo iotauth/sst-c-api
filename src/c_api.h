@@ -49,7 +49,7 @@ typedef struct {
     unsigned char cipher_key[MAX_CIPHER_KEY_SIZE];
     unsigned int cipher_key_size;
     AES_encryption_mode_t enc_mode;
-    hmac_mode_t hmac_mode;
+    hmac_mode_t hmac_mode;  // From Auth's cryptoSpec: "mac":"NONE" is NO_HMAC.
     perm_dist_key_mode_t perm_dist_key_mode;
 } session_key_t;
 
@@ -68,9 +68,7 @@ typedef struct {
     unsigned short purpose_index;
     char purpose[2][MAX_PURPOSE_LENGTH + 1];
     int numkey;
-    AES_encryption_mode_t session_key_enc_mode;
     AES_encryption_mode_t dist_key_enc_mode;
-    hmac_mode_t hmac_mode;
     perm_dist_key_mode_t perm_dist_key_mode;
     int auth_id;
     char auth_pubkey_path[MAX_PATH_LEN];

@@ -203,6 +203,7 @@ struct Exchange {
     unsigned int key_count = 1;
     bool wrong_nonce = false;
     bool alert = false;
+    std::string crypto_spec = R"({"cipher":"AES-128-CBC"})";
 };
 
 void serve_exchange(int listener, const Credentials& credentials,
@@ -261,7 +262,7 @@ void serve_exchange(int listener, const Credentials& credentials,
         response[0] = std::to_integer<unsigned char>(
             static_cast<std::byte>(response[0]) ^ std::byte{0xff});
     if (key_request) {
-        string(response, R"({"cipher":"AES-128-CBC"})");
+        string(response, expected.crypto_spec);
         number(response, expected.key_count, 4);
         for (unsigned int i = 0; i < expected.key_count; ++i) {
             number(response, expected.key_id + i, 8);
@@ -347,6 +348,52 @@ void test_auth_exchanges() {
     sst::SST_API reader_first(config);
     reader_first.send_add_reader_req_via_TCP("first-reader");
     CHECK(reader_first.get_session_key().size() == 1);
+    auth.join();
+}
+
+// Session key modes follow Auth's cryptoSpec only, as in the C API: "mac"
+// "NONE" turns the HMAC off, a missing "mac" means SHA256, and an unknown
+// cipher or MAC rejects the key. The old config keys are ignored.
+void test_crypto_spec_sets_key_modes() {
+    Credentials credentials;
+    sst::ServerSocket listener(sst::SST_SOCK_INET, "127.0.0.1", 0);
+    CHECK(listener.get_fd() >= 0);
+    sockaddr_in address{};
+    socklen_t length = sizeof(address);
+    CHECK(::getsockname(listener.get_fd(),
+                        reinterpret_cast<sockaddr*>(&address), &length) == 0);
+    const std::string config = credentials.config(ntohs(address.sin_port));
+    std::ofstream(config, std::ios::app)
+        << "HmacMode=off\nsessionKey.encryptionMode=AES-128-GCM\n";
+    std::thread auth([&listener, &credentials] {
+        serve_exchange(listener.get_fd(), credentials,
+                       Exchange{20, "default", 42, 1, false, false,
+                                R"({"cipher":"AES-128-CTR","mac":"SHA256"})"});
+        serve_exchange(listener.get_fd(), credentials,
+                       Exchange{22, "default", 43, 1, false, false,
+                                R"({"cipher":"AES-128-GCM","mac":"NONE"})"});
+        serve_exchange(listener.get_fd(), credentials,
+                       Exchange{22, "default", 44, 1, false, false,
+                                R"({"cipher":"AES-128-GCM"})"});
+        serve_exchange(listener.get_fd(), credentials,
+                       Exchange{22, "default", 45, 1, false, false,
+                                R"({"cipher":"AES-128-CBC","mac":"MD5"})"});
+    });
+    sst::SST_API api(config);
+    sst::SessionKeyList first = api.get_session_key();
+    CHECK(first.size() == 1);
+    CHECK(first.at(0).enc_mode == sst::AES_128_CTR &&
+          first.at(0).hmac_mode == sst::USE_HMAC);
+    sst::SessionKeyList second = api.get_session_key();
+    CHECK(second.size() == 1);
+    CHECK(second.at(0).enc_mode == sst::AES_128_GCM &&
+          second.at(0).hmac_mode == sst::NO_HMAC);
+    sst::SessionKeyList third = api.get_session_key();
+    CHECK(third.size() == 1);
+    CHECK(third.at(0).enc_mode == sst::AES_128_GCM &&
+          third.at(0).hmac_mode == sst::USE_HMAC);
+    expect_error(sst::SST_ErrorCode::Protocol,
+                 [&api] { api.get_session_key(); });
     auth.join();
 }
 
@@ -571,6 +618,7 @@ void test_handshake_body_validation() {
 int main() {
     test_private_credential_directories();
     test_auth_exchanges();
+    test_crypto_spec_sets_key_modes();
     test_handshake_msg_type_and_flags();
     test_empty_handshake_frames();
     test_handshake_body_validation();

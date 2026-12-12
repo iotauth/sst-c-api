@@ -101,7 +101,6 @@ std::string write_config(const std::string& path, const std::string& cert_path,
     ofs << "entityInfo.purpose={\"group\":\"Servers\"}\n";
     ofs << "entityInfo.number_key=3\n";
     ofs << "authInfo.id=101\n";
-    ofs << "sessionKey.encryptionMode=AES_128_CBC\n";
     ofs << "authInfo.pubkey.path=" << cert_path << "\n";
     ofs << "entityInfo.privkey.path=" << key_path << "\n";
     ofs << "auth.ip.address=127.0.0.1\n";
@@ -242,8 +241,6 @@ void test_api_init_success() {
     CHECK(c.purpose_index == 0);
     CHECK(c.numkey == 3);
     CHECK(c.auth_id == 101);
-    CHECK(c.session_key_enc_mode == sst::AES_128_CBC);
-    CHECK(c.hmac_mode == sst::USE_HMAC);
     CHECK(c.perm_dist_key_mode == sst::NO_PERMANENT_DIST_KEY);
     CHECK(std::strcmp(c.auth_ip_addr, "127.0.0.1") == 0);
     CHECK(c.auth_port_num == 21900);
@@ -260,15 +257,14 @@ void test_api_init_two_purposes() {
     std::printf("**** STARTING test_api_init_two_purposes.\n");
     std::string cert = (kTmpDir / "auth_cert.pem").string();
     std::string key = (kTmpDir / "entity_key.pem").string();
-    std::string config = write_config(
-        (kTmpDir / "two_purposes.config").string(), cert, key,
-        "entityInfo.purpose={\"group\":\"Readers\"}\nHmacMode=off\n");
+    std::string config =
+        write_config((kTmpDir / "two_purposes.config").string(), cert, key,
+                     "entityInfo.purpose={\"group\":\"Readers\"}\n");
     SST_API api(config);
     const sst::config_t& c = api.get_config();
     CHECK(std::strcmp(c.purpose[0], "{\"group\":\"Servers\"}") == 0);
     CHECK(std::strcmp(c.purpose[1], "{\"group\":\"Readers\"}") == 0);
     CHECK(c.purpose_index == 1);
-    CHECK(c.hmac_mode == sst::NO_HMAC);
     std::printf("**** PASSED: test_api_init_two_purposes.\n");
 }
 
@@ -508,9 +504,7 @@ void test_config_aliases_and_validation() {
     const auto& config = api.get_config();
     CHECK(std::strcmp(config.name, "legacy.client") == 0);
     CHECK(config.numkey == 2 && config.auth_id == 102);
-    CHECK(config.session_key_enc_mode == sst::AES_128_CTR);
     CHECK(config.dist_key_enc_mode == sst::AES_128_GCM);
-    CHECK(config.hmac_mode == sst::NO_HMAC);
     CHECK(config.perm_dist_key_mode == sst::NO_PERMANENT_DIST_KEY);
     CHECK(std::strcmp(config.auth_pubkey_path, cert.c_str()) == 0);
     CHECK(std::strcmp(config.entity_privkey_path, key.c_str()) == 0);
@@ -526,8 +520,7 @@ void test_config_aliases_and_validation() {
 
     for (const std::string& bad :
          {"auth_port_num=123junk\n", "auth.port.number=65536\n", "numkey=3.5\n",
-          "purpose[0junk]=test\n", "purpose[2]=test\n", "hmac_mode=maybe\n",
-          "session_key_enc_mode=9\n",
+          "purpose[0junk]=test\n", "purpose[2]=test\n",
           "entityInfo.purpose=second\nentityInfo.purpose=third\n"}) {
         bool caught = false;
         try {

@@ -41,7 +41,8 @@ class SessionKeyRespMessage : public EntityRespMessage {
 
     /**
      * @brief Valid after decrypt_and_parse(). The keys' enc_mode, hmac_mode
-     * and perm_dist_key_mode are not on the wire; the caller sets them.
+     * and perm_dist_key_mode are not in the key records; the caller
+     * sets them (the first two from get_crypto_spec()).
      */
     const SessionKeyList& get_session_keys() const { return session_keys_; }
 

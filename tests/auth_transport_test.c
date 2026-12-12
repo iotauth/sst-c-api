@@ -29,7 +29,9 @@ enum response_kind {
     ALERT,
     SILENT_HELLO,
     SILENT_REPLY,
-    SHORT_REPLY
+    SHORT_REPLY,
+    // A valid reply whose cryptoSpec the client must reject.
+    BAD_CRYPTO_SPEC
 };
 
 struct auth_fixture {
@@ -37,6 +39,7 @@ struct auth_fixture {
     int use_tcp;
     int add_reader;
     enum response_kind response;
+    const char* crypto_spec;  // Sent in the session key response.
     // The server owns a copy so it never races with the client context.
     distribution_key_t key;
 };
@@ -110,14 +113,17 @@ static void* serve_auth(void* opaque) {
         CHECK(memcmp(plaintext + NONCE_SIZE, hello + AUTH_ID_LEN, NONCE_SIZE) ==
               0);
 
-        unsigned char response[128] = {0};
+        unsigned char response[256] = {0};
         memcpy(response, plaintext, NONCE_SIZE);
         free(plaintext);
         if (fixture->response == WRONG_NONCE) response[NONCE_SIZE - 1] ^= 1;
         unsigned int offset = NONCE_SIZE;
-        response[offset++] = 2;  // Length-prefixed crypto spec.
-        response[offset++] = '{';
-        response[offset++] = '}';
+        // Length-prefixed crypto spec (one-byte length, under 128 bytes).
+        size_t spec_length = strlen(fixture->crypto_spec);
+        CHECK(spec_length < 128);
+        response[offset++] = (unsigned char)spec_length;
+        memcpy(response + offset, fixture->crypto_spec, spec_length);
+        offset += spec_length;
         write_in_n_bytes(1, 4, response + offset);
         offset += 4;
         // Binary IDs share a leading NUL; strcmp/strncmp cannot compare them.
@@ -153,8 +159,12 @@ static void* serve_auth(void* opaque) {
     return NULL;
 }
 
-static void check_exchange(int use_tcp, int add_reader,
-                           enum response_kind response) {
+// Runs one exchange against the fake Auth, which sends crypto_spec in its
+// session key response. For VALID_KEYS, the received key is copied to
+// *out_key when out_key is not NULL.
+static void run_exchange(int use_tcp, int add_reader,
+                         enum response_kind response, const char* crypto_spec,
+                         session_key_t* out_key) {
     int before = next_descriptor();
     int listener = socket(AF_INET, use_tcp ? SOCK_STREAM : SOCK_DGRAM, 0);
     CHECK(listener >= 0);
@@ -175,14 +185,12 @@ static void check_exchange(int use_tcp, int add_reader,
     ctx.config.auth_port_num = ntohs(address.sin_port);
     ctx.config.auth_id = 101;
     ctx.config.numkey = 1;
-    ctx.config.session_key_enc_mode = AES_128_CBC;
-    ctx.config.hmac_mode = USE_HMAC;
     ctx.dist_key.abs_validity = UINT64_MAX;
     ctx.dist_key.cipher_key_size = CIPHER_KEY_SIZE;
     ctx.dist_key.mac_key_size = MAC_KEY_SIZE;
     ctx.dist_key.enc_mode = AES_128_CBC;
-    struct auth_fixture fixture = {listener, use_tcp, add_reader, response,
-                                   ctx.dist_key};
+    struct auth_fixture fixture = {listener, use_tcp,     add_reader,
+                                   response, crypto_spec, ctx.dist_key};
     pthread_t thread;
     CHECK(pthread_create(&thread, NULL, serve_auth, &fixture) == 0);
     unsigned char id[SESSION_KEY_ID_SIZE] = {0};
@@ -204,11 +212,27 @@ static void check_exchange(int use_tcp, int add_reader,
         CHECK(memcmp(keys->s_key[0].key_id, id, sizeof(id)) == 0);
         CHECK(keys->s_key[0].cipher_key_size == CIPHER_KEY_SIZE);
         CHECK(keys->s_key[0].mac_key_size == MAC_KEY_SIZE);
+        if (out_key != NULL) *out_key = keys->s_key[0];
         free_session_key_list_t(keys);
     } else {
         CHECK(keys == NULL);
     }
     CHECK(next_descriptor() == before);
+}
+
+static void check_exchange(int use_tcp, int add_reader,
+                           enum response_kind response) {
+    run_exchange(use_tcp, add_reader, response, "{}", NULL);
+}
+
+// The session key's cipher and MAC always come from Auth's cryptoSpec.
+static void check_crypto_spec(const char* crypto_spec,
+                              AES_encryption_mode_t enc_mode,
+                              hmac_mode_t hmac_mode) {
+    session_key_t key;
+    memset(&key, 0, sizeof(key));
+    run_exchange(1, 0, VALID_KEYS, crypto_spec, &key);
+    CHECK(key.enc_mode == enc_mode && key.hmac_mode == hmac_mode);
 }
 
 static void check_deadline_with_empty_datagrams(void) {
@@ -252,6 +276,14 @@ int main(void) {
         check_exchange(0, add_reader, SILENT_HELLO);
         check_exchange(0, add_reader, SILENT_REPLY);
     }
+    check_crypto_spec("{\"cipher\":\"AES-128-CTR\",\"mac\":\"SHA256\"}",
+                      AES_128_CTR, USE_HMAC);
+    check_crypto_spec("{\"cipher\":\"AES-128-GCM\",\"mac\":\"NONE\"}",
+                      AES_128_GCM, NO_HMAC);
+    check_crypto_spec("{\"cipher\":\"AES-128-GCM\"}", AES_128_GCM, USE_HMAC);
+    check_crypto_spec("{}", AES_128_CBC, USE_HMAC);
+    run_exchange(1, 0, BAD_CRYPTO_SPEC, "{\"mac\":\"MD5\"}", NULL);
+    run_exchange(1, 0, BAD_CRYPTO_SPEC, "{\"cipher\":\"DES\"}", NULL);
     check_deadline_with_empty_datagrams();
     puts("TCP and UDP Auth transport regression tests passed.");
     return 0;
