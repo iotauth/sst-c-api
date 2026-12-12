@@ -352,14 +352,14 @@ int main() {
     constexpr unsigned int msg_len = sizeof(msg) - 1;
     unsigned int capacity = Crypto::get_expected_encrypted_total_length(
         msg_len, sst::AES_128_IV_SIZE, sst::MAC_KEY_SHA256_SIZE,
-        sst::AES_128_CBC, /*no_hmac=*/false);
+        sst::AES_128_CBC, sst::USE_HMAC);
     std::array<unsigned char, 128> out{};
     if (capacity > out.size()) return 1;
     unsigned int out_len = 0;
     return Crypto::symmetric_encrypt_authenticate(
         reinterpret_cast<const unsigned char*>(msg), msg_len,
         mac_key, sizeof(mac_key), cipher_key, sizeof(cipher_key),
-        sst::AES_128_IV_SIZE, sst::AES_128_CBC, /*no_hmac=*/false,
+        sst::AES_128_IV_SIZE, sst::AES_128_CBC, sst::USE_HMAC,
         out.data(), &out_len) < 0 ? 1 : 0;
 }
 ```

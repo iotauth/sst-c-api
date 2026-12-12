@@ -98,7 +98,7 @@ struct SymmetricKeyView {
     const unsigned char* cipher_key;
     unsigned int cipher_key_size;
     AES_encryption_mode_t enc_mode;
-    bool no_hmac;
+    hmac_mode_t hmac_mode;
 };
 
 // True when the distribution key's absolute validity has not passed yet.
@@ -113,7 +113,8 @@ int symmetric_encrypt_authenticate(const unsigned char* buf,
 // Rejects buffers too short for the IV, optional HMAC and GCM tag (and, for
 // CBC, a whole number of ciphertext blocks).
 bool check_encrypted_length(unsigned int buf_length, unsigned int mac_key_size,
-                            AES_encryption_mode_t enc_mode, bool no_hmac);
+                            AES_encryption_mode_t enc_mode,
+                            hmac_mode_t hmac_mode);
 
 // Verify-then-decrypt into a vector.
 // @return 0 on success, -1 on failure.

@@ -125,8 +125,7 @@ session_key_t make_session_key(uint64_t id, uint64_t abs_validity_ms) {
     sst::Crypto::generate_nonce(sst::MAC_KEY_SIZE, key.mac_key);
     sst::Crypto::generate_nonce(sst::CIPHER_KEY_SIZE, key.cipher_key);
     key.enc_mode = sst::AES_128_CBC;
-    key.hmac_mode = sst::MAC_TYPE_SHA256;
-    key.no_hmac = false;
+    key.hmac_mode = sst::USE_HMAC;
     key.perm_dist_key_mode = sst::NO_PERMANENT_DIST_KEY;
     return key;
 }
@@ -418,7 +417,7 @@ void test_encrypt_decrypt_buf_with_session_key() {
 
     unsigned int enc_cap = sst::Crypto::get_expected_encrypted_total_length(
         msg_len, sst::AES_128_IV_SIZE, sst::MAC_KEY_SHA256_SIZE, key.enc_mode,
-        key.no_hmac);
+        key.hmac_mode);
     std::vector<unsigned char> encrypted(enc_cap);
     unsigned int enc_len = 0;
     CHECK(SST_API::encrypt_buf_with_session_key(

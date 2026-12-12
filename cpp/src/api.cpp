@@ -98,8 +98,7 @@ bool crypto_spec_value(const std::string& spec, const std::string& key,
 void apply_crypto_spec(const std::string& spec, session_key_t& key) {
     std::string value;
     key.enc_mode = AES_128_CBC;
-    key.hmac_mode = MAC_TYPE_SHA256;
-    key.no_hmac = false;
+    key.hmac_mode = USE_HMAC;
     if (crypto_spec_value(spec, "cipher", value)) {
         if (value == "AES-128-CTR") {
             key.enc_mode = AES_128_CTR;
@@ -114,7 +113,7 @@ void apply_crypto_spec(const std::string& spec, session_key_t& key) {
     }
     if (crypto_spec_value(spec, "mac", value)) {
         if (value == "NONE") {
-            key.no_hmac = true;
+            key.hmac_mode = NO_HMAC;
         } else if (value != "SHA256") {
             throw SST_Exception(
                 "Unsupported MAC in Auth's cryptoSpec: " + value,

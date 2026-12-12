@@ -81,7 +81,7 @@ Bytes encrypt(const sst::distribution_key_t& key, const Bytes& plain) {
     CHECK(sst::internal::symmetric_encrypt_authenticate(
               plain.data(), plain.size(),
               {key.mac_key, key.mac_key_size, key.cipher_key,
-               key.cipher_key_size, key.enc_mode, /*no_hmac=*/false},
+               key.cipher_key_size, key.enc_mode, sst::USE_HMAC},
               encrypted) == 0);
     return encrypted;
 }
@@ -91,7 +91,7 @@ Bytes decrypt(const sst::distribution_key_t& key, const Bytes& encrypted) {
     CHECK(sst::internal::symmetric_decrypt_authenticate(
               encrypted.data(), encrypted.size(),
               {key.mac_key, key.mac_key_size, key.cipher_key,
-               key.cipher_key_size, key.enc_mode, /*no_hmac=*/false},
+               key.cipher_key_size, key.enc_mode, sst::USE_HMAC},
               plain) == 0);
     return plain;
 }
@@ -382,13 +382,16 @@ void test_crypto_spec_sets_key_modes() {
     sst::SST_API api(config);
     sst::SessionKeyList first = api.get_session_key();
     CHECK(first.size() == 1);
-    CHECK(first.at(0).enc_mode == sst::AES_128_CTR && !first.at(0).no_hmac);
+    CHECK(first.at(0).enc_mode == sst::AES_128_CTR &&
+          first.at(0).hmac_mode == sst::USE_HMAC);
     sst::SessionKeyList second = api.get_session_key();
     CHECK(second.size() == 1);
-    CHECK(second.at(0).enc_mode == sst::AES_128_GCM && second.at(0).no_hmac);
+    CHECK(second.at(0).enc_mode == sst::AES_128_GCM &&
+          second.at(0).hmac_mode == sst::NO_HMAC);
     sst::SessionKeyList third = api.get_session_key();
     CHECK(third.size() == 1);
-    CHECK(third.at(0).enc_mode == sst::AES_128_GCM && !third.at(0).no_hmac);
+    CHECK(third.at(0).enc_mode == sst::AES_128_GCM &&
+          third.at(0).hmac_mode == sst::USE_HMAC);
     expect_error(sst::SST_ErrorCode::Protocol,
                  [&api] { api.get_session_key(); });
     auth.join();
@@ -402,8 +405,7 @@ void test_handshake_msg_type_and_flags() {
     key.cipher_key_size = 16;
     key.mac_key_size = 32;
     key.enc_mode = sst::AES_128_CBC;
-    key.hmac_mode = sst::MAC_TYPE_SHA256;
-    key.no_hmac = false;
+    key.hmac_mode = sst::USE_HMAC;
     sst::distribution_key_t crypto{};
     crypto.cipher_key_size = key.cipher_key_size;
     crypto.mac_key_size = key.mac_key_size;
@@ -456,8 +458,7 @@ void test_empty_handshake_frames() {
     key.cipher_key_size = 16;
     key.mac_key_size = 32;
     key.enc_mode = sst::AES_128_CBC;
-    key.hmac_mode = sst::MAC_TYPE_SHA256;
-    key.no_hmac = false;
+    key.hmac_mode = sst::USE_HMAC;
     sst::distribution_key_t crypto{};
     crypto.cipher_key_size = key.cipher_key_size;
     crypto.mac_key_size = key.mac_key_size;
@@ -505,8 +506,7 @@ void test_handshake_body_validation() {
     key.cipher_key_size = 16;
     key.mac_key_size = 32;
     key.enc_mode = sst::AES_128_CBC;
-    key.hmac_mode = sst::MAC_TYPE_SHA256;
-    key.no_hmac = false;
+    key.hmac_mode = sst::USE_HMAC;
     sst::distribution_key_t crypto{};
     crypto.cipher_key_size = key.cipher_key_size;
     crypto.mac_key_size = key.mac_key_size;

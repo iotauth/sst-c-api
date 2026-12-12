@@ -107,7 +107,7 @@ static void* serve_auth(void* opaque) {
                   request + prefix_length, length - prefix_length,
                   fixture->key.mac_key, fixture->key.mac_key_size,
                   fixture->key.cipher_key, fixture->key.cipher_key_size,
-                  AES_128_CBC_IV_SIZE, AES_128_CBC, false, &plaintext,
+                  AES_128_CBC_IV_SIZE, AES_128_CBC, USE_HMAC, &plaintext,
                   &plaintext_length) == 0);
         CHECK(plaintext_length >= NONCE_SIZE * 2);
         CHECK(memcmp(plaintext + NONCE_SIZE, hello + AUTH_ID_LEN, NONCE_SIZE) ==
@@ -149,7 +149,7 @@ static void* serve_auth(void* opaque) {
                   response, offset, fixture->key.mac_key,
                   fixture->key.mac_key_size, fixture->key.cipher_key,
                   fixture->key.cipher_key_size, AES_128_CBC_IV_SIZE,
-                  AES_128_CBC, false, &encrypted, &encrypted_length) == 0);
+                  AES_128_CBC, USE_HMAC, &encrypted, &encrypted_length) == 0);
         send_frame(sock,
                    fixture->add_reader ? ADD_READER_RESP : SESSION_KEY_RESP,
                    encrypted, encrypted_length);
@@ -227,11 +227,12 @@ static void check_exchange(int use_tcp, int add_reader,
 
 // The session key's cipher and MAC always come from Auth's cryptoSpec.
 static void check_crypto_spec(const char* crypto_spec,
-                              AES_encryption_mode_t enc_mode, bool no_hmac) {
+                              AES_encryption_mode_t enc_mode,
+                              hmac_mode_t hmac_mode) {
     session_key_t key;
     memset(&key, 0, sizeof(key));
     run_exchange(1, 0, VALID_KEYS, crypto_spec, &key);
-    CHECK(key.enc_mode == enc_mode && key.no_hmac == no_hmac);
+    CHECK(key.enc_mode == enc_mode && key.hmac_mode == hmac_mode);
 }
 
 static void check_deadline_with_empty_datagrams(void) {
@@ -276,11 +277,11 @@ int main(void) {
         check_exchange(0, add_reader, SILENT_REPLY);
     }
     check_crypto_spec("{\"cipher\":\"AES-128-CTR\",\"mac\":\"SHA256\"}",
-                      AES_128_CTR, false);
+                      AES_128_CTR, USE_HMAC);
     check_crypto_spec("{\"cipher\":\"AES-128-GCM\",\"mac\":\"NONE\"}",
-                      AES_128_GCM, true);
-    check_crypto_spec("{\"cipher\":\"AES-128-GCM\"}", AES_128_GCM, false);
-    check_crypto_spec("{}", AES_128_CBC, false);
+                      AES_128_GCM, NO_HMAC);
+    check_crypto_spec("{\"cipher\":\"AES-128-GCM\"}", AES_128_GCM, USE_HMAC);
+    check_crypto_spec("{}", AES_128_CBC, USE_HMAC);
     run_exchange(1, 0, BAD_CRYPTO_SPEC, "{\"mac\":\"MD5\"}", NULL);
     run_exchange(1, 0, BAD_CRYPTO_SPEC, "{\"cipher\":\"DES\"}", NULL);
     check_deadline_with_empty_datagrams();
