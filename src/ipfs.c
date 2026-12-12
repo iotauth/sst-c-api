@@ -432,7 +432,7 @@ static int check_add_reader_reply(SST_ctx_t* ctx, unsigned char type,
     if (symmetric_decrypt_authenticate(
             data, length, ctx->dist_key.mac_key, ctx->dist_key.mac_key_size,
             ctx->dist_key.cipher_key, ctx->dist_key.cipher_key_size,
-            AES_128_CBC_IV_SIZE, ctx->dist_key.enc_mode, USE_HMAC, &decrypted,
+            AES_128_CBC_IV_SIZE, ctx->dist_key.enc_mode, false, &decrypted,
             &decrypted_length) < 0)
         return -1;
     int result = decrypted_length == NONCE_SIZE &&

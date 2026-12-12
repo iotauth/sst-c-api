@@ -97,14 +97,14 @@ HS_nonce_t parse_handshake_body(const Bytes& buf, std::byte required_flags) {
     return ret;
 }
 
-// Session key handshake messages are always encrypted with CBC-sized IV and
-// HMAC (hmac_mode 0 == USE_HMAC in the C API).
+// Session key handshake messages use a CBC-sized IV and the session key's
+// own MAC setting, as in the C API.
 int handshake_encrypt(const unsigned char* buf, unsigned int buf_length,
                       const session_key_t& s_key, Bytes& ret) {
     return symmetric_encrypt_authenticate(
         buf, buf_length,
         {s_key.mac_key, MAC_KEY_SIZE, s_key.cipher_key, CIPHER_KEY_SIZE,
-         s_key.enc_mode, USE_HMAC},
+         s_key.enc_mode, s_key.no_hmac},
         ret);
 }
 
@@ -113,7 +113,7 @@ int handshake_decrypt(const unsigned char* buf, unsigned int buf_length,
     return symmetric_decrypt_authenticate(
         buf, buf_length,
         {s_key.mac_key, MAC_KEY_SIZE, s_key.cipher_key, CIPHER_KEY_SIZE,
-         s_key.enc_mode, USE_HMAC},
+         s_key.enc_mode, s_key.no_hmac},
         ret);
 }
 

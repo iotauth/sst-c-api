@@ -3,6 +3,7 @@
 
 #include <arpa/inet.h>
 #include <pthread.h>
+#include <stdbool.h>
 
 #define DIST_KEY_EXPIRATION_TIME_SIZE 6
 #define KEY_EXPIRATION_TIME_SIZE 6
@@ -11,7 +12,8 @@
 #define MAX_CIPHER_KEY_SIZE 32
 #define MAX_SESSION_KEY 10
 #define MAX_ENTITY_NAME_LENGTH 32
-#define MAX_PURPOSE_LENGTH 64
+#define MAX_PURPOSE_LENGTH 128
+#define MAX_CHALLENGE_LENGTH 2048
 #define NETWORK_PROTOCOL_NAME_LENGTH 4
 #define MAX_PATH_LEN 512
 
@@ -30,9 +32,10 @@ typedef enum {
     AES_128_GCM,
 } AES_encryption_mode_t;
 
+// MAC algorithm of a key. Whether a MAC is attached at all is the separate
+// no_hmac flag of session_key_t.
 typedef enum {
-    USE_HMAC,
-    NO_HMAC,
+    MAC_TYPE_SHA256,
 } hmac_mode_t;
 
 typedef enum {
@@ -50,7 +53,9 @@ typedef struct {
     unsigned int cipher_key_size;
     AES_encryption_mode_t enc_mode;
     hmac_mode_t hmac_mode;
+    bool no_hmac;  // From Auth's cryptoSpec: "mac":"NONE".
     perm_dist_key_mode_t perm_dist_key_mode;
+    char challenge[MAX_CHALLENGE_LENGTH];
 } session_key_t;
 
 typedef struct {
@@ -68,9 +73,7 @@ typedef struct {
     unsigned short purpose_index;
     char purpose[2][MAX_PURPOSE_LENGTH + 1];
     int numkey;
-    AES_encryption_mode_t session_key_enc_mode;
     AES_encryption_mode_t dist_key_enc_mode;
-    hmac_mode_t hmac_mode;
     perm_dist_key_mode_t perm_dist_key_mode;
     int auth_id;
     char auth_pubkey_path[MAX_PATH_LEN];
@@ -139,6 +142,18 @@ session_key_list_t* get_session_key(SST_ctx_t* ctx,
 session_key_list_t* get_session_key_with_index(
     SST_ctx_t* ctx, int purpose_index, session_key_list_t* existing_s_key_list);
 
+// Request and get session key from Auth using a purpose string built at
+// runtime (e.g., naming a specific target entity determined dynamically,
+// such as a locker ID read from a scanned QR code), rather than one of the
+// config file's static purpose slots.
+// @param ctx SST_ctx_t obtained from init_SST()
+// @param purpose Purpose JSON string, must fit within MAX_PURPOSE_LENGTH.
+// @param existing_s_key_list Existing session key list to append to, or NULL.
+// @return secure session key list.
+session_key_list_t* get_session_key_with_purpose(
+    SST_ctx_t* ctx, const char* purpose,
+    session_key_list_t* existing_s_key_list);
+
 // Connect to entity_server using the session key. This function can be called
 // after the connect() function, and uses the user's socket.
 // @param s_key session key struct received by Auth
@@ -150,6 +165,13 @@ SST_session_ctx_t* secure_connect_to_server_with_socket(session_key_t* s_key,
 // Connect with other entity such as entity servers using the session key. This
 // function contains the connect() function, and uses the
 // secure_connect_to_server_with_socket() function.
+//
+// The target address is resolved from s_key: if its challenge has a
+// "handshakeTransport" decision whose selected method is "TCP" with a
+// host/port (i.e., Auth chose plain TCP as the transport for the handshake
+// with this request's target), that address is used; otherwise this falls
+// back to the entity's static entity_server_ip_addr/entity_server_port_num
+// from the config file, exactly as before.
 // @param s_key session key struct received by Auth
 // @param ctx config struct obtained from load_config()
 // @return Connected session_ctx.

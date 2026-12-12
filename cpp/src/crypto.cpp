@@ -341,7 +341,7 @@ int Crypto::decrypt_aes(const unsigned char* encrypted,
 
 unsigned int Crypto::get_expected_encrypted_total_length(
     unsigned int buf_length, unsigned int iv_size, unsigned int mac_key_size,
-    AES_encryption_mode_t enc_mode, hmac_mode_t hmac_mode) {
+    AES_encryption_mode_t enc_mode, bool no_hmac) {
     unsigned int encrypted_total_length = 0;
     if (enc_mode == AES_128_CBC) {
         // CBC pads up to a multiple of the block size.
@@ -351,7 +351,7 @@ unsigned int Crypto::get_expected_encrypted_total_length(
     } else if (enc_mode == AES_128_GCM) {
         encrypted_total_length = buf_length + AES_GCM_TAG_SIZE;
     }
-    if (hmac_mode == USE_HMAC) {
+    if (!no_hmac) {
         encrypted_total_length =
             iv_size + encrypted_total_length + mac_key_size;
     } else {
@@ -362,10 +362,10 @@ unsigned int Crypto::get_expected_encrypted_total_length(
 
 unsigned int Crypto::get_expected_decrypted_maximum_length(
     unsigned int buf_length, unsigned int iv_size, unsigned int mac_key_size,
-    AES_encryption_mode_t enc_mode, hmac_mode_t hmac_mode) {
+    AES_encryption_mode_t enc_mode, bool no_hmac) {
     // First remove the IV length attached at the front.
     unsigned int decrypted_maximum_length = buf_length - iv_size;
-    if (hmac_mode == USE_HMAC) {
+    if (!no_hmac) {
         decrypted_maximum_length -= mac_key_size;
     }
     if (enc_mode == AES_128_CBC) {
@@ -384,7 +384,7 @@ int Crypto::get_symmetric_encrypt_authenticate_buffer(
     const unsigned char* buf, unsigned int buf_length,
     const unsigned char* mac_key, unsigned int mac_key_size,
     const unsigned char* cipher_key, unsigned int cipher_key_size,
-    unsigned int iv_size, AES_encryption_mode_t enc_mode, hmac_mode_t hmac_mode,
+    unsigned int iv_size, AES_encryption_mode_t enc_mode, bool no_hmac,
     unsigned int expected_encrypted_total_length, unsigned char* ret,
     unsigned int* ret_length) {
     // Wire layout: IV || ciphertext (including a GCM tag) || optional HMAC.
@@ -405,7 +405,7 @@ int Crypto::get_symmetric_encrypt_authenticate_buffer(
         std::fprintf(stderr, "ERROR: Cipher_key_size is not supported.\n");
         return -1;
     }
-    if (hmac_mode == USE_HMAC) {
+    if (!no_hmac) {
         if (mac_key_size == MAC_KEY_SHA256_SIZE) {
             unsigned int hmac_len = mac_key_size;
             HMAC(EVP_sha256(), mac_key, mac_key_size, ret, total_length,
@@ -429,12 +429,12 @@ int Crypto::get_symmetric_decrypt_authenticate_buffer(
     const unsigned char* buf, unsigned int buf_length,
     const unsigned char* mac_key, unsigned int mac_key_size,
     const unsigned char* cipher_key, unsigned int cipher_key_size,
-    unsigned int iv_size, AES_encryption_mode_t enc_mode, hmac_mode_t hmac_mode,
+    unsigned int iv_size, AES_encryption_mode_t enc_mode, bool no_hmac,
     unsigned int expected_decrypted_total_length, unsigned char* ret,
     unsigned int* ret_length) {
     // Verify the HMAC over IV || ciphertext before attempting decryption.
     unsigned int encrypted_length = buf_length - iv_size;
-    if (hmac_mode == USE_HMAC) {
+    if (!no_hmac) {
         // Fixed-size stack buffer (no allocation); HMAC-SHA256 fits in 32 B.
         std::array<unsigned char, MAX_MAC_KEY_SIZE> reproduced_tag{};
         encrypted_length -= mac_key_size;
@@ -482,14 +482,14 @@ int Crypto::symmetric_encrypt_authenticate(
     const unsigned char* buf, unsigned int buf_length,
     const unsigned char* mac_key, unsigned int mac_key_size,
     const unsigned char* cipher_key, unsigned int cipher_key_size,
-    unsigned int iv_size, AES_encryption_mode_t enc_mode, hmac_mode_t hmac_mode,
+    unsigned int iv_size, AES_encryption_mode_t enc_mode, bool no_hmac,
     unsigned char* ret, unsigned int* ret_length) {
     unsigned int expected_encrypted_total_length =
         get_expected_encrypted_total_length(buf_length, iv_size, mac_key_size,
-                                            enc_mode, hmac_mode);
+                                            enc_mode, no_hmac);
     return get_symmetric_encrypt_authenticate_buffer(
         buf, buf_length, mac_key, mac_key_size, cipher_key, cipher_key_size,
-        iv_size, enc_mode, hmac_mode, expected_encrypted_total_length, ret,
+        iv_size, enc_mode, no_hmac, expected_encrypted_total_length, ret,
         ret_length);
 }
 
@@ -497,14 +497,14 @@ int Crypto::symmetric_decrypt_authenticate(
     const unsigned char* buf, unsigned int buf_length,
     const unsigned char* mac_key, unsigned int mac_key_size,
     const unsigned char* cipher_key, unsigned int cipher_key_size,
-    unsigned int iv_size, AES_encryption_mode_t enc_mode, hmac_mode_t hmac_mode,
+    unsigned int iv_size, AES_encryption_mode_t enc_mode, bool no_hmac,
     unsigned char* ret, unsigned int* ret_length) {
     unsigned int expected_decrypted_total_length =
         get_expected_decrypted_maximum_length(buf_length, iv_size, mac_key_size,
-                                              enc_mode, hmac_mode);
+                                              enc_mode, no_hmac);
     return get_symmetric_decrypt_authenticate_buffer(
         buf, buf_length, mac_key, mac_key_size, cipher_key, cipher_key_size,
-        iv_size, enc_mode, hmac_mode, expected_decrypted_total_length, ret,
+        iv_size, enc_mode, no_hmac, expected_decrypted_total_length, ret,
         ret_length);
 }
 

@@ -88,14 +88,18 @@ unsigned short parse_purpose_index(const std::string& value,
     return static_cast<unsigned short>(index);
 }
 
-hmac_mode_t parse_hmac_mode(const std::string& value, const std::string& key) {
-    return parse_on_off(value, key) ? USE_HMAC : NO_HMAC;
-}
-
 perm_dist_key_mode_t parse_perm_dist_key_mode(const std::string& value,
                                               const std::string& key) {
     return parse_on_off(value, key) ? USE_PERMANENT_DIST_KEY
                                     : NO_PERMANENT_DIST_KEY;
+}
+
+// The session key's cipher and MAC come from Auth's cryptoSpec; the old keys
+// are still read so existing configs load, with a warning.
+void warn_unused_key(config_t&, const std::string&, const std::string& key) {
+    LOG_WRN << "Config " << key
+            << " is no longer used: the session key's cipher and MAC come "
+               "from Auth. Remove this line.";
 }
 
 struct ConfigField {
@@ -126,18 +130,12 @@ const std::array<ConfigField, 21> config_fields{
       [](config_t& c, const std::string& value, const std::string& key) {
           c.numkey = parse_int(value, key);
       }},
-     {"sessionKey.encryptionMode", "session_key_enc_mode",
-      [](config_t& c, const std::string& value, const std::string& key) {
-          c.session_key_enc_mode = parse_enc_mode(value, key);
-      }},
+     {"sessionKey.encryptionMode", "session_key_enc_mode", warn_unused_key},
      {"distKey.encryptionMode", "dist_key_enc_mode",
       [](config_t& c, const std::string& value, const std::string& key) {
           c.dist_key_enc_mode = parse_enc_mode(value, key);
       }},
-     {"HmacMode", "hmac_mode",
-      [](config_t& c, const std::string& value, const std::string& key) {
-          c.hmac_mode = parse_hmac_mode(value, key);
-      }},
+     {"HmacMode", "hmac_mode", warn_unused_key},
      {"PermanentDistKeyMode", "perm_dist_key_mode",
       [](config_t& c, const std::string& value, const std::string& key) {
           c.perm_dist_key_mode = parse_perm_dist_key_mode(value, key);
@@ -220,9 +218,7 @@ void load_config(config_t& c, const std::string& path) {
     c = config_t{};
     unsigned short purpose_count = 0;
     c.purpose_index = 0;
-    c.hmac_mode = USE_HMAC;
     c.perm_dist_key_mode = NO_PERMANENT_DIST_KEY;
-    c.session_key_enc_mode = AES_128_CBC;
     c.dist_key_enc_mode = AES_128_CBC;
     copy_config_value(c.network_protocol, sizeof(c.network_protocol), "TCP",
                       "network.protocol");

@@ -87,7 +87,7 @@ Bytes decrypt_with(const sst::distribution_key_t& key, const unsigned char* buf,
     CHECK(sst::internal::symmetric_decrypt_authenticate(
               buf, static_cast<unsigned int>(len),
               {key.mac_key, key.mac_key_size, key.cipher_key,
-               key.cipher_key_size, key.enc_mode, sst::USE_HMAC},
+               key.cipher_key_size, key.enc_mode, /*no_hmac=*/false},
               plain) == 0);
     return plain;
 }
@@ -97,7 +97,7 @@ Bytes encrypt_with(const sst::distribution_key_t& key, const Bytes& plain) {
     CHECK(sst::internal::symmetric_encrypt_authenticate(
               plain.data(), static_cast<unsigned int>(plain.size()),
               {key.mac_key, key.mac_key_size, key.cipher_key,
-               key.cipher_key_size, key.enc_mode, sst::USE_HMAC},
+               key.cipher_key_size, key.enc_mode, /*no_hmac=*/false},
               enc) == 0);
     return enc;
 }

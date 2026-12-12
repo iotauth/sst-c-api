@@ -105,7 +105,7 @@ void AES_test() {
 constexpr unsigned int TEST_BUF_SIZE = 128;
 
 void symmetric_encrypt_decrypt_authenticate_common(
-    sst::AES_encryption_mode_t enc_mode, sst::hmac_mode_t hmac_mode) {
+    sst::AES_encryption_mode_t enc_mode, bool no_hmac) {
     unsigned char cipher_key[sst::AES_128_KEY_SIZE_IN_BYTES];
     Crypto::generate_nonce(sst::AES_128_KEY_SIZE_IN_BYTES, cipher_key);
 
@@ -120,7 +120,7 @@ void symmetric_encrypt_decrypt_authenticate_common(
     unsigned int estimate_encrypted_length =
         Crypto::get_expected_encrypted_total_length(
             plaintext.size(), sst::AES_128_IV_SIZE, sst::MAC_KEY_SHA256_SIZE,
-            enc_mode, hmac_mode);
+            enc_mode, no_hmac);
     CHECK(estimate_encrypted_length <= TEST_BUF_SIZE);
 
     std::array<unsigned char, TEST_BUF_SIZE> encrypted{};
@@ -128,8 +128,8 @@ void symmetric_encrypt_decrypt_authenticate_common(
     int s = Crypto::symmetric_encrypt_authenticate(
         reinterpret_cast<const unsigned char*>(plaintext.data()),
         plaintext.size(), mac_key, sst::MAC_KEY_SHA256_SIZE, cipher_key,
-        sst::AES_128_KEY_SIZE_IN_BYTES, sst::AES_128_IV_SIZE, enc_mode,
-        hmac_mode, encrypted.data(), &encrypted_length);
+        sst::AES_128_KEY_SIZE_IN_BYTES, sst::AES_128_IV_SIZE, enc_mode, no_hmac,
+        encrypted.data(), &encrypted_length);
     CHECK(s == 0);
     std::printf("Cipher Length: %u, Cipher Text:", encrypted_length);
     print_buf(encrypted.data(), encrypted_length);
@@ -137,7 +137,7 @@ void symmetric_encrypt_decrypt_authenticate_common(
     unsigned int estimate_decrypted_length =
         Crypto::get_expected_decrypted_maximum_length(
             encrypted_length, sst::AES_128_IV_SIZE, sst::MAC_KEY_SHA256_SIZE,
-            enc_mode, hmac_mode);
+            enc_mode, no_hmac);
     CHECK(estimate_decrypted_length <= TEST_BUF_SIZE);
 
     std::array<unsigned char, TEST_BUF_SIZE> decrypted{};
@@ -145,7 +145,7 @@ void symmetric_encrypt_decrypt_authenticate_common(
     s = Crypto::symmetric_decrypt_authenticate(
         encrypted.data(), encrypted_length, mac_key, sst::MAC_KEY_SHA256_SIZE,
         cipher_key, sst::AES_128_KEY_SIZE_IN_BYTES, sst::AES_128_IV_SIZE,
-        enc_mode, hmac_mode, decrypted.data(), &decrypted_length);
+        enc_mode, no_hmac, decrypted.data(), &decrypted_length);
     CHECK(s == 0);
     std::printf("Decrypted Length: %u, Decrypted: %.*s\n", decrypted_length,
                 static_cast<int>(decrypted_length), decrypted.data());
@@ -158,12 +158,11 @@ void symmetric_encrypt_decrypt_authenticate_common(
 void symmetric_encrypt_decrypt_authenticate_test() {
     const sst::AES_encryption_mode_t modes[] = {
         sst::AES_128_CBC, sst::AES_128_CTR, sst::AES_128_GCM};
-    const sst::hmac_mode_t hmac_modes[] = {sst::USE_HMAC, sst::NO_HMAC};
 
     std::printf("**** STARTING symmetric_encrypt_authenticate tests.\n");
-    for (auto hmac_mode : hmac_modes) {
+    for (bool no_hmac : {false, true}) {
         for (auto mode : modes) {
-            symmetric_encrypt_decrypt_authenticate_common(mode, hmac_mode);
+            symmetric_encrypt_decrypt_authenticate_common(mode, no_hmac);
         }
     }
 }

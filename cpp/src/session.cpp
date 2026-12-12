@@ -87,7 +87,7 @@ SST_IOResult SST_Session::send_secure_message_result(const unsigned char* msg,
 
     unsigned int expected_length = Crypto::get_expected_encrypted_total_length(
         static_cast<unsigned int>(buf.size()), AES_128_IV_SIZE,
-        MAC_KEY_SHA256_SIZE, s_key_.enc_mode, s_key_.hmac_mode);
+        MAC_KEY_SHA256_SIZE, s_key_.enc_mode, s_key_.no_hmac);
     Bytes encrypted(expected_length, 0);
     unsigned int encrypted_length = 0;
     if (SST_API::encrypt_buf_with_session_key(
@@ -130,7 +130,7 @@ SST_IOResult SST_Session::read_secure_message_result(
     if (symmetric_decrypt_authenticate(
             received.data(), static_cast<unsigned int>(received.size()),
             {s_key_.mac_key, MAC_KEY_SIZE, s_key_.cipher_key, CIPHER_KEY_SIZE,
-             s_key_.enc_mode, s_key_.hmac_mode},
+             s_key_.enc_mode, s_key_.no_hmac},
             decrypted) < 0) {
         LOG_ERR << "Failed to decrypt received message.";
         return SST_IOResult::failure(SST_ErrorCode::Crypto);

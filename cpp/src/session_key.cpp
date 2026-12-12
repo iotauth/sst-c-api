@@ -177,7 +177,7 @@ int SST_API::encrypt_buf_with_session_key(const session_key_t& s_key,
     if (Crypto::symmetric_encrypt_authenticate(
             plaintext, plaintext_length, s_key.mac_key, s_key.mac_key_size,
             s_key.cipher_key, s_key.cipher_key_size, AES_128_CBC_IV_SIZE,
-            s_key.enc_mode, s_key.hmac_mode, encrypted, encrypted_length) < 0) {
+            s_key.enc_mode, s_key.no_hmac, encrypted, encrypted_length) < 0) {
         LOG_ERR << "Failed to symmetric_encrypt_authenticate(). Error during "
                    "encrypting buffer with session key.";
         return -1;
@@ -195,13 +195,13 @@ int SST_API::decrypt_buf_with_session_key(const session_key_t& s_key,
         return -1;
     }
     if (!check_encrypted_length(encrypted_length, s_key.mac_key_size,
-                                s_key.enc_mode, s_key.hmac_mode)) {
+                                s_key.enc_mode, s_key.no_hmac)) {
         return -1;
     }
     if (Crypto::symmetric_decrypt_authenticate(
             encrypted, encrypted_length, s_key.mac_key, s_key.mac_key_size,
             s_key.cipher_key, s_key.cipher_key_size, AES_128_CBC_IV_SIZE,
-            s_key.enc_mode, s_key.hmac_mode, decrypted, decrypted_length) < 0) {
+            s_key.enc_mode, s_key.no_hmac, decrypted, decrypted_length) < 0) {
         LOG_ERR << "Failed to symmetric_decrypt_authenticate(). Error during "
                    "decrypting buffer with session key.";
         return -1;

@@ -160,8 +160,9 @@ struct session_key_t {
     unsigned int mac_key_size;
     unsigned char cipher_key[MAX_CIPHER_KEY_SIZE];
     unsigned int cipher_key_size;
-    AES_encryption_mode_t enc_mode;
+    AES_encryption_mode_t enc_mode;  ///< From Auth's cryptoSpec "cipher".
     hmac_mode_t hmac_mode;
+    bool no_hmac;  ///< From Auth's cryptoSpec: "mac":"NONE".
     perm_dist_key_mode_t perm_dist_key_mode;
 };
 
@@ -182,9 +183,7 @@ struct config_t {
     unsigned short purpose_index;
     char purpose[2][MAX_PURPOSE_LENGTH + 1];
     int numkey;
-    AES_encryption_mode_t session_key_enc_mode;
     AES_encryption_mode_t dist_key_enc_mode;
-    hmac_mode_t hmac_mode;
     perm_dist_key_mode_t perm_dist_key_mode;
     int auth_id;
     char auth_pubkey_path[MAX_PATH_LEN];
