@@ -145,12 +145,6 @@ static int parse_config_value(config_t* c, config_type_t type,
             return 0;
         case SESSION_KEY_ENCRYPTION_MODE:
         case HMAC_MODE:
-            // Accepted so that older config files still load: the session
-            // key's cipher and MAC come from Auth's cryptoSpec.
-            SST_print_warning(
-                "Config %s is no longer used: the session key's cipher and MAC "
-                "come from Auth. Remove this line.",
-                type == HMAC_MODE ? hmac_mode : session_key_encryption_mode);
             return 0;
         case PERMANENT_DIST_KEY_MODE:
             enabled = parse_enabled(value);
