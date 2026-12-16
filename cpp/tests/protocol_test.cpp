@@ -378,6 +378,9 @@ void test_crypto_spec_sets_key_modes() {
         serve_exchange(listener.get_fd(), credentials,
                        Exchange{22, "default", 45, 1, false, false,
                                 R"({"cipher":"AES-128-CBC","mac":"MD5"})"});
+        serve_exchange(listener.get_fd(), credentials,
+                       Exchange{22, "default", 46, 1, false, false,
+                                R"({"cipher":"AES-256-CBC"})"});
     });
     sst::SST_API api(config);
     sst::SessionKeyList first = api.get_session_key();
@@ -392,6 +395,8 @@ void test_crypto_spec_sets_key_modes() {
     CHECK(third.size() == 1);
     CHECK(third.at(0).enc_mode == sst::AES_128_GCM &&
           third.at(0).hmac_mode == sst::USE_HMAC);
+    expect_error(sst::SST_ErrorCode::Protocol,
+                 [&api] { api.get_session_key(); });
     expect_error(sst::SST_ErrorCode::Protocol,
                  [&api] { api.get_session_key(); });
     auth.join();

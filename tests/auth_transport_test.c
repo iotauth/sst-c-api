@@ -284,6 +284,7 @@ int main(void) {
     check_crypto_spec("{}", AES_128_CBC, USE_HMAC);
     run_exchange(1, 0, BAD_CRYPTO_SPEC, "{\"mac\":\"MD5\"}", NULL);
     run_exchange(1, 0, BAD_CRYPTO_SPEC, "{\"cipher\":\"DES\"}", NULL);
+    run_exchange(1, 0, BAD_CRYPTO_SPEC, "{\"cipher\":\"AES-256-CBC\"}", NULL);
     check_deadline_with_empty_datagrams();
     puts("TCP and UDP Auth transport regression tests passed.");
     return 0;

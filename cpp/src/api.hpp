@@ -160,9 +160,8 @@ struct session_key_t {
     unsigned int mac_key_size;
     unsigned char cipher_key[MAX_CIPHER_KEY_SIZE];
     unsigned int cipher_key_size;
-    AES_encryption_mode_t enc_mode;  ///< From Auth's cryptoSpec "cipher".
-    hmac_mode_t
-        hmac_mode;  ///< From Auth's cryptoSpec: "mac":"NONE" is NO_HMAC.
+    AES_encryption_mode_t enc_mode;
+    hmac_mode_t hmac_mode;
     perm_dist_key_mode_t perm_dist_key_mode;
 };
 
