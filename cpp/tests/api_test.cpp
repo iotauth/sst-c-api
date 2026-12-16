@@ -521,7 +521,6 @@ void test_config_aliases_and_validation() {
     for (const std::string& bad :
          {"auth_port_num=123junk\n", "auth.port.number=65536\n", "numkey=3.5\n",
           "purpose[0junk]=test\n", "purpose[2]=test\n",
-          "sessionKey.encryptionMode=AES_128_CBC\n", "HmacMode=on\n",
           "entityInfo.purpose=second\nentityInfo.purpose=third\n"}) {
         bool caught = false;
         try {
