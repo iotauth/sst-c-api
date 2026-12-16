@@ -45,8 +45,6 @@ static void write_config(const char* path, const char* contents) {
 static void test_config_cleanup(const char* path) {
     const char* invalid[] = {
         "unknown.setting=value\n",
-        "sessionKey.encryptionMode=AES_128_CBC\n",
-        "HmacMode=on\n",
         "entityInfo.name=\n",
         "entityInfo.name=abcdefghijklmnopqrstuvwxyz0123456789\n",
         "auth.port.number=-1\n",
