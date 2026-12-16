@@ -202,9 +202,7 @@ static int update_enc_mode_and_hmac_mode_to_session_key(
     char mac_val[64] = {0};
     if (parse_json_string_value((const char*)crypto_spec, "cipher", cipher_val,
                                 sizeof(cipher_val)) == 0) {
-        if (strcmp(cipher_val, "AES-128-CBC") == 0 ||
-            strcmp(cipher_val, "AES-192-CBC") == 0 ||
-            strcmp(cipher_val, "AES-256-CBC") == 0) {
+        if (strcmp(cipher_val, "AES-128-CBC") == 0) {
             s_key->enc_mode = AES_128_CBC;
         } else if (strcmp(cipher_val, "AES-128-CTR") == 0) {
             s_key->enc_mode = AES_128_CTR;

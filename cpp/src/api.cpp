@@ -104,8 +104,7 @@ void apply_crypto_spec(const std::string& spec, session_key_t& key) {
             key.enc_mode = AES_128_CTR;
         } else if (value == "AES-128-GCM") {
             key.enc_mode = AES_128_GCM;
-        } else if (value != "AES-128-CBC" && value != "AES-192-CBC" &&
-                   value != "AES-256-CBC") {
+        } else if (value != "AES-128-CBC") {
             throw SST_Exception(
                 "Unsupported cipher in Auth's cryptoSpec: " + value,
                 SST_ErrorCode::Protocol);
