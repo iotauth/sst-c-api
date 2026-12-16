@@ -94,8 +94,6 @@ perm_dist_key_mode_t parse_perm_dist_key_mode(const std::string& value,
                                     : NO_PERMANENT_DIST_KEY;
 }
 
-void ignore_unused_key(config_t&, const std::string&, const std::string&) {}
-
 struct ConfigField {
     const char* name;
     const char* alias;
@@ -103,7 +101,7 @@ struct ConfigField {
 };
 
 // Each alias uses the same destination and validator as its canonical name.
-const std::array<ConfigField, 21> config_fields{
+const std::array<ConfigField, 19> config_fields{
     {{"entityInfo.name", "name",
       [](config_t& c, const std::string& value, const std::string& key) {
           copy_config_value(c.name, sizeof(c.name), value, key);
@@ -124,12 +122,10 @@ const std::array<ConfigField, 21> config_fields{
       [](config_t& c, const std::string& value, const std::string& key) {
           c.numkey = parse_int(value, key);
       }},
-     {"sessionKey.encryptionMode", "session_key_enc_mode", ignore_unused_key},
      {"distKey.encryptionMode", "dist_key_enc_mode",
       [](config_t& c, const std::string& value, const std::string& key) {
           c.dist_key_enc_mode = parse_enc_mode(value, key);
       }},
-     {"HmacMode", "hmac_mode", ignore_unused_key},
      {"PermanentDistKeyMode", "perm_dist_key_mode",
       [](config_t& c, const std::string& value, const std::string& key) {
           c.perm_dist_key_mode = parse_perm_dist_key_mode(value, key);

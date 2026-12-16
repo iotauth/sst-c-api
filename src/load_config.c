@@ -10,8 +10,6 @@
 const char entity_info_name[] = "entityInfo.name";
 const char entity_info_purpose[] = "entityInfo.purpose";
 const char entity_info_numkey[] = "entityInfo.number_key";
-const char session_key_encryption_mode[] = "sessionKey.encryptionMode";
-const char hmac_mode[] = "HmacMode";
 const char permanent_dist_key_mode[] = "PermanentDistKeyMode";
 const char auth_id[] = "authInfo.id";
 const char authinfo_pubkey_path[] = "authInfo.pubkey.path";
@@ -34,10 +32,6 @@ config_type_t get_key_value(char* ptr) {
         return ENTITY_INFO_PURPOSE;
     } else if (strcmp(ptr, entity_info_numkey) == 0) {
         return ENTITY_INFO_NUMKEY;
-    } else if (strcmp(ptr, session_key_encryption_mode) == 0) {
-        return SESSION_KEY_ENCRYPTION_MODE;
-    } else if (strcmp(ptr, hmac_mode) == 0) {
-        return HMAC_MODE;
     } else if (strcmp(ptr, permanent_dist_key_mode) == 0) {
         return PERMANENT_DIST_KEY_MODE;
     } else if (strcmp(ptr, auth_id) == 0) {
@@ -142,9 +136,6 @@ static int parse_config_value(config_t* c, config_type_t type,
             return add_config_purpose(c, value, purpose_count);
         case ENTITY_INFO_NUMKEY:
             c->numkey = atoi(value);
-            return 0;
-        case SESSION_KEY_ENCRYPTION_MODE:
-        case HMAC_MODE:
             return 0;
         case PERMANENT_DIST_KEY_MODE:
             enabled = parse_enabled(value);
