@@ -45,6 +45,8 @@ static void write_config(const char* path, const char* contents) {
 static void test_config_cleanup(const char* path) {
     const char* invalid[] = {
         "unknown.setting=value\n",
+        "sessionKey.encryptionMode=AES_128_CBC\n",
+        "HmacMode=on\n",
         "entityInfo.name=\n",
         "entityInfo.name=abcdefghijklmnopqrstuvwxyz0123456789\n",
         "auth.port.number=-1\n",
@@ -72,10 +74,9 @@ static void test_config_cleanup(const char* path) {
                  "entity.server.port.number=21100\nnetwork.protocol=TCP\n"
                  "fileSystemManager.ip.address=127.0.0.1\n"
                  "fileSystemManager.port.number=22100\n"
-                 "HmacMode=off\nPermanentDistKeyMode=on\n"
+                 "PermanentDistKeyMode=on\n"
                  "distKey.cipherkey.path=cipher.key\n"
                  "distkey.mackey.path=mac.key\n"
-                 "sessionKey.encryptionMode=AES_128_GCM\n"
                  "distKey.encryptionMode=AES_128_CTR\n");
     config_t config = {0};
     CHECK(load_config(&config, path) == 0);

@@ -353,7 +353,7 @@ void test_auth_exchanges() {
 
 // Session key modes follow Auth's cryptoSpec only, as in the C API: "mac"
 // "NONE" turns the HMAC off, a missing "mac" means SHA256, and an unknown
-// cipher or MAC rejects the key. The old config keys are ignored.
+// cipher or MAC rejects the key.
 void test_crypto_spec_sets_key_modes() {
     Credentials credentials;
     sst::ServerSocket listener(sst::SST_SOCK_INET, "127.0.0.1", 0);
@@ -363,8 +363,6 @@ void test_crypto_spec_sets_key_modes() {
     CHECK(::getsockname(listener.get_fd(),
                         reinterpret_cast<sockaddr*>(&address), &length) == 0);
     const std::string config = credentials.config(ntohs(address.sin_port));
-    std::ofstream(config, std::ios::app)
-        << "HmacMode=off\nsessionKey.encryptionMode=AES-128-GCM\n";
     std::thread auth([&listener, &credentials] {
         serve_exchange(listener.get_fd(), credentials,
                        Exchange{20, "default", 42, 1, false, false,
