@@ -191,8 +191,8 @@ static void parse_distribution_key(distribution_key_t* parsed_distribution_key,
 // @param crypto_spec The cryptoSpec JSON string to parse.
 // @param s_key The target session key to set the modes.
 // @return 0 on success, -1 if the cryptoSpec names an unsupported cipher or
-// MAC, or carries a challenge that is malformed or does not fit in
-// s_key->challenge.
+// MAC, its cipher or MAC is not a valid string, or it carries a challenge that
+// is malformed or does not fit in s_key->challenge.
 static int update_enc_mode_and_hmac_mode_to_session_key(
     unsigned char* crypto_spec, session_key_t* s_key) {
     s_key->enc_mode = AES_128_CBC;
@@ -203,8 +203,13 @@ static int update_enc_mode_and_hmac_mode_to_session_key(
     }
     char cipher_val[64] = {0};
     char mac_val[64] = {0};
-    if (parse_json_string_value((const char*)crypto_spec, "cipher", cipher_val,
-                                sizeof(cipher_val)) == 0) {
+    int ret = parse_json_string_value((const char*)crypto_spec, "cipher",
+                                      cipher_val, sizeof(cipher_val));
+    if (ret < 0) {
+        SST_print_error("Invalid cipher in Auth's cryptoSpec.");
+        return -1;
+    }
+    if (ret == 0) {
         if (strcmp(cipher_val, "AES-128-CBC") == 0) {
             s_key->enc_mode = AES_128_CBC;
         } else if (strcmp(cipher_val, "AES-128-CTR") == 0) {
@@ -217,8 +222,13 @@ static int update_enc_mode_and_hmac_mode_to_session_key(
             return -1;
         }
     }
-    if (parse_json_string_value((const char*)crypto_spec, "mac", mac_val,
-                                sizeof(mac_val)) == 0) {
+    ret = parse_json_string_value((const char*)crypto_spec, "mac", mac_val,
+                                  sizeof(mac_val));
+    if (ret < 0) {
+        SST_print_error("Invalid MAC in Auth's cryptoSpec.");
+        return -1;
+    }
+    if (ret == 0) {
         if (strcmp(mac_val, "NONE") == 0) {
             s_key->hmac_mode = NO_HMAC;
         } else if (strcmp(mac_val, "SHA256") != 0) {

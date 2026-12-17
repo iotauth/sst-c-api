@@ -285,6 +285,13 @@ int main(void) {
     run_exchange(1, 0, BAD_CRYPTO_SPEC, "{\"mac\":\"MD5\"}", NULL);
     run_exchange(1, 0, BAD_CRYPTO_SPEC, "{\"cipher\":\"DES\"}", NULL);
     run_exchange(1, 0, BAD_CRYPTO_SPEC, "{\"cipher\":\"AES-256-CBC\"}", NULL);
+    run_exchange(1, 0, BAD_CRYPTO_SPEC, "{\"cipher\":42}", NULL);
+    run_exchange(1, 0, BAD_CRYPTO_SPEC, "{\"mac\":false}", NULL);
+    run_exchange(1, 0, BAD_CRYPTO_SPEC,
+                 "{\"cipher\":\"AES-128-CBC-"
+                 "0123456789012345678901234567890123456789012345678901234567"
+                 "89\"}",
+                 NULL);
     check_deadline_with_empty_datagrams();
     puts("TCP and UDP Auth transport regression tests passed.");
     return 0;
