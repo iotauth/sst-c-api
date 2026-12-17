@@ -23,16 +23,9 @@ set_target_properties(sst-physical PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # libm is needed by the plan tokenizer and the UWB trilateration.
 target_link_libraries(sst-physical PUBLIC sst-c-api m)
 
-if(MSVC)
-  target_compile_options(sst-physical PRIVATE /W4 /WX)
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
 # Same as sst-c-api: no -Werror on macOS.
-else()
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
   target_compile_options(sst-physical PRIVATE -Wall -Wextra -Wpedantic -Werror)
-endif()
-
-if(CMAKE_BUILD_TYPE STREQUAL "Debug" OR CMAKE_BUILD_TYPE STREQUAL "DEBUG")
-  target_compile_definitions(sst-physical PRIVATE DEBUG=1)
 endif()
 
 # Unit tests. They assert(), so keep assertions on in Release builds.
@@ -41,6 +34,7 @@ function(sst_physical_test name source)
   target_link_libraries(${name} PRIVATE sst-physical)
   target_compile_options(${name} PRIVATE -UNDEBUG)
   add_test(NAME ${name} COMMAND ${name})
+  set_tests_properties(${name} PROPERTIES TIMEOUT 60)
 endfunction()
 
 sst_physical_test(hk_test tests/hk_test.c)
