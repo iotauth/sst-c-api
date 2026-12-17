@@ -373,8 +373,10 @@ check_temperature() {
 }
 
 echo "Physical module check ($(uname -s), hardware checks $([ $HW = 1 ] && echo on || echo off))"
-# Every module's build check reads the core build.
-case " $MODULES " in *" core "*) ;; *) MODULES="core $MODULES" ;; esac
+# Every module's build check reads the core build, so core always runs first.
+ORDERED=core
+for m in $MODULES; do [ "$m" = core ] || ORDERED="$ORDERED $m"; done
+MODULES=$ORDERED
 for m in $MODULES; do
     echo "$m"
     "check_$m"
