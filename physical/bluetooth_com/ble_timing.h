@@ -8,8 +8,9 @@
 /* Authenticated challenge--response response-time check over a BLE LE L2CAP
  * connection-oriented channel (bt_link.c), a connection-based alternative to
  * the advertising-RSSI BLE mechanism. The measurement channel is the BLE
- * link; it is kept separate from the SST handshake/control transport (TCP),
- * so a relay bridging the BLE link adds its forwarding delay here.
+ * link; it is kept separate from the SST handshake/control transport (TCP,
+ * or another L2CAP channel when the session runs over Bluetooth), so a relay
+ * bridging the BLE link adds its forwarding delay here.
  *
  *   verifier -> fresh nonce (challenge)  -> prover   (over the BLE L2CAP sock)
  *   verifier <- keyed response (tag)     <- prover
@@ -64,11 +65,11 @@ int ble_timing_run(int sock, const session_key_t* key, int initiator,
                    ble_timing_result* result);
 
 /* Requests a connection interval of `want_units` (units of 1.25 ms, e.g. 6 =
- * 7.5 ms) on the LE link carrying `sock`, from the central (initiator) side,
- * and reads back the negotiated interval via the LE Connection Update Complete
- * event. @return 0 with *got_units set, or -1 if it could not be requested or
- * read. Peripheral side: not supported here, pass through and read-only is not
- * available, so the central performs the update. */
+ * 7.5 ms) on the LE link carrying `sock` and reads back the negotiated
+ * interval from the LE Connection Update Complete event. Only the central (the
+ * side that connected, bt_link_connect) can issue this HCI command.
+ * @return 0 with *got_units set, or -1 if it could not be requested or
+ * read. */
 int ble_timing_request_interval(int sock, uint16_t want_units,
                                 uint16_t* got_units);
 

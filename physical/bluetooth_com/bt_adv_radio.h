@@ -4,7 +4,7 @@
 #include "ble_adv_rssi.h"
 
 /* ble_adv_radio on this host's Bluetooth controller through raw HCI
- * (BlueZ; needs CAP_NET_ADMIN): non-connectable advertising of the tag as
+ * (BlueZ; needs CAP_NET_RAW): non-connectable advertising of the tag as
  * manufacturer-specific data, and passive scanning that reports each
  * received advertising packet carrying it with that packet's RSSI. Works
  * alongside an LE connection on the same controller (Raspberry Pi 4). */

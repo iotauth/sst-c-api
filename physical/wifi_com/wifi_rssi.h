@@ -44,10 +44,11 @@ int wifi_rssi_socket_peer(int sock, char* ip, size_t capacity);
 /* The local IPv4 address of `iface`, as text. @return 0, or -1. */
 int wifi_iface_ipv4(const char* iface, char* out, size_t n);
 
-/* Brings the dongle link up by running `script ap|sta <minutes>` (needs root;
- * the process must already be privileged). The SSID/passphrase are passed to
- * the script through `creds_file` (WIFI_CREDS_FILE), not the command line, so
- * they never appear in the process table. @return 0, or -1. */
+/* Brings the dongle link up by running `script ap|sta <minutes>` (the script
+ * runs each privileged step with sudo, so the caller needs root or
+ * passwordless sudo). The SSID/passphrase are passed to the script through
+ * `creds_file` (WIFI_CREDS_FILE), not the command line, so they never appear
+ * in the process table. @return 0, or -1. */
 int wifi_measure_link_up(const char* script, int is_ap, int minutes,
                          const char* creds_file);
 
