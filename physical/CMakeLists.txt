@@ -11,9 +11,7 @@ add_library(sst-physical STATIC
   ${CMAKE_CURRENT_SOURCE_DIR}/physical_com/hk.c
   ${CMAKE_CURRENT_SOURCE_DIR}/physical_com/rssi_check.c
   ${CMAKE_CURRENT_SOURCE_DIR}/ultrasonic_com/ultrasonic_echo.c
-  ${CMAKE_CURRENT_SOURCE_DIR}/ultrasonic_com/ultrasonic_echo_plan.c
   ${CMAKE_CURRENT_SOURCE_DIR}/ambient_audio_com/ambient_audio.c
-  ${CMAKE_CURRENT_SOURCE_DIR}/ambient_audio_com/ambient_audio_plan.c
   ${CMAKE_CURRENT_SOURCE_DIR}/uwb_com/uwb_range.c
   ${CMAKE_CURRENT_SOURCE_DIR}/uwb_com/uwb_locate.c
   ${CMAKE_CURRENT_SOURCE_DIR}/bluetooth_com/ble_adv_rssi.c)
