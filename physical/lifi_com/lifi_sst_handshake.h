@@ -10,7 +10,8 @@
 // safe to skip to keep the defaults.
 // @param led_active_low Nonzero when the LED lights on GPIO LOW (KS0016
 // between its + rail and S); zero for a module driven from the GPIO (KS0032).
-void lifi_configure(int tx_gpio, int rx_gpio, int led_active_low);
+// @return 0, or -1 (settings left unchanged) if a GPIO is outside 0..31.
+int lifi_configure(int tx_gpio, int rx_gpio, int led_active_low);
 
 // Performs the SST secure-session handshake (SKEY_HANDSHAKE_1/2/3) over
 // visible light -- an LED driven by pigpio waves on one side, a TEMT6000

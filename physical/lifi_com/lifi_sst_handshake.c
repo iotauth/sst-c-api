@@ -72,14 +72,22 @@
 static int tx_gpio = 23, rx_gpio = 22, led_active_low = 0;
 static int wave_short = -1, wave_long = -1, wave_sync = -1;
 
-void lifi_configure(int tx, int rx, int active_low) {
+int lifi_configure(int tx, int rx, int active_low) {
+    // The TX wave masks (1u << tx_gpio) and pigpio's edge alerts only cover
+    // GPIOs 0..31.
+    if (tx < 0 || tx > 31 || rx < 0 || rx > 31) {
+        SST_print_error("LiFi: GPIOs must be 0..31 (got TX %d, RX %d).", tx,
+                        rx);
+        return -1;
+    }
     tx_gpio = tx;
     rx_gpio = rx;
     led_active_low = active_low;
+    return 0;
 }
 
-static void tx_level(int logical) {
-    gpioWrite(tx_gpio, led_active_low ? !logical : logical);
+static int tx_level(int logical) {
+    return gpioWrite(tx_gpio, led_active_low ? !logical : logical);
 }
 
 // Builds a one-shot wave that holds the LED dark for width_us and then relights
@@ -105,12 +113,16 @@ static int lifi_init(void) {
         return -1;
     }
     // Level first, then mode, so the LED never glitches dark on (re)init --
-    // the peer may already be listening and would see a false symbol.
-    tx_level(1);
-    gpioSetMode(tx_gpio, PI_OUTPUT);
-    tx_level(1);
-    gpioSetMode(rx_gpio, PI_INPUT);
-    gpioSetPullUpDown(rx_gpio, PI_PUD_OFF);  // module has its own 10k load
+    // the peer may already be listening and would see a false symbol. No
+    // pull on RX: the sensor module has its own 10k load.
+    if (tx_level(1) || gpioSetMode(tx_gpio, PI_OUTPUT) || tx_level(1) ||
+        gpioSetMode(rx_gpio, PI_INPUT) ||
+        gpioSetPullUpDown(rx_gpio, PI_PUD_OFF)) {
+        SST_print_error("LiFi: cannot set up TX GPIO%d / RX GPIO%d.", tx_gpio,
+                        rx_gpio);
+        gpioTerminate();
+        return -1;
+    }
 
     gpioWaveClear();
     wave_short = build_dark_pulse_wave(LIFI_SHORT_US);
