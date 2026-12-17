@@ -220,14 +220,17 @@ int uwb_locate_run_tag(SST_session_ctx_t* session, const uwb_locate_config* c,
         if (bad) goto out;
     }
     unsigned char d[MSG_DONE_SIZE];
-    if (recv_ctl(session, MSG_DONE, d, MSG_DONE_SIZE)) goto out;
+    if (recv_ctl(session, MSG_DONE, d, MSG_DONE_SIZE) || d[MSG_HEADER] > 1)
+        goto out;
     if (freshness_now_us(&r->collection_completed_us)) goto out;
     /* The target's authenticated verdict and solved position. */
     r->local_pass = d[MSG_HEADER] ? 1 : 0;
     r->x_cm = get_i32(d + MSG_HEADER + 1);
     r->y_cm = get_i32(d + MSG_HEADER + 5);
     r->error_cm = get_i32(d + MSG_HEADER + 9);
-    r->solved = r->local_pass; /* a pass implies the target solved a point */
+    /* The target reports a zero error when it solved no point, while a solved
+     * point that fails lies beyond the tolerance (at least 1 cm). */
+    r->solved = r->local_pass || r->error_cm != 0;
     rc = r->local_pass;
 out:
     tag->stop(tag->ctx);

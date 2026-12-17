@@ -281,6 +281,8 @@ int main(void) {
     assert(e[0].rc == 0 && e[1].rc == 0);
     assert(e[1].result.solved && !e[1].result.local_pass &&
            e[1].result.error_cm > 15);
+    assert(e[0].result.solved && !e[0].result.local_pass &&
+           e[0].result.error_cm == e[1].result.error_cm);
 
     /* One anchor's range inflated by kilometres: the error must not wrap
      * into a negative int and pass the tolerance. */
@@ -301,6 +303,7 @@ int main(void) {
     exchange(e);
     assert(e[0].rc == 0 && e[1].rc == 0);
     assert(!e[0].result.local_pass && !e[1].result.local_pass);
+    assert(e[0].result.solved == e[1].result.solved);
 
     /* One anchor returns too few ranges: completed without a position. */
     init(e, &c);
@@ -310,6 +313,7 @@ int main(void) {
     assert(e[0].rc == 0 && e[1].rc == 0);
     assert(!e[1].result.solved && !e[1].result.ranged[1] &&
            e[1].result.ranged[0]);
+    assert(!e[0].result.solved);
 
     /* Radio failures abort, and the peer is not left waiting. */
     init(e, &c);
