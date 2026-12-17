@@ -50,7 +50,6 @@ static void test_config_cleanup(const char* path) {
         "auth.port.number=-1\n",
         "entity.server.port.number=65536\n",
         "fileSystemManager.port.number=-1\n",
-        "HmacMode=invalid\n",
         "PermanentDistKeyMode=invalid\n",
         "distKey.encryptionMode=invalid\n",
         "distKey.cipherkey.path=cipher.key\n",
@@ -73,10 +72,9 @@ static void test_config_cleanup(const char* path) {
                  "entity.server.port.number=21100\nnetwork.protocol=TCP\n"
                  "fileSystemManager.ip.address=127.0.0.1\n"
                  "fileSystemManager.port.number=22100\n"
-                 "HmacMode=off\nPermanentDistKeyMode=on\n"
+                 "PermanentDistKeyMode=on\n"
                  "distKey.cipherkey.path=cipher.key\n"
                  "distkey.mackey.path=mac.key\n"
-                 "sessionKey.encryptionMode=AES_128_GCM\n"
                  "distKey.encryptionMode=AES_128_CTR\n");
     config_t config = {0};
     CHECK(load_config(&config, path) == 0);
@@ -88,9 +86,7 @@ static void test_config_cleanup(const char* path) {
     CHECK(config.auth_port_num == 21900 &&
           config.entity_server_port_num == 21100);
     CHECK(config.file_system_manager_port_num == 22100);
-    CHECK(config.hmac_mode == NO_HMAC);
     CHECK(config.perm_dist_key_mode == USE_PERMANENT_DIST_KEY);
-    CHECK(config.session_key_enc_mode == AES_128_GCM);
     CHECK(config.dist_key_enc_mode == AES_128_CTR);
     CHECK(strcmp(config.dist_cipher_key_path, "cipher.key") == 0);
     CHECK(strcmp(config.dist_mac_key_path, "mac.key") == 0);

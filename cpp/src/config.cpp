@@ -88,10 +88,6 @@ unsigned short parse_purpose_index(const std::string& value,
     return static_cast<unsigned short>(index);
 }
 
-hmac_mode_t parse_hmac_mode(const std::string& value, const std::string& key) {
-    return parse_on_off(value, key) ? USE_HMAC : NO_HMAC;
-}
-
 perm_dist_key_mode_t parse_perm_dist_key_mode(const std::string& value,
                                               const std::string& key) {
     return parse_on_off(value, key) ? USE_PERMANENT_DIST_KEY
@@ -105,7 +101,7 @@ struct ConfigField {
 };
 
 // Each alias uses the same destination and validator as its canonical name.
-const std::array<ConfigField, 21> config_fields{
+const std::array<ConfigField, 19> config_fields{
     {{"entityInfo.name", "name",
       [](config_t& c, const std::string& value, const std::string& key) {
           copy_config_value(c.name, sizeof(c.name), value, key);
@@ -126,17 +122,9 @@ const std::array<ConfigField, 21> config_fields{
       [](config_t& c, const std::string& value, const std::string& key) {
           c.numkey = parse_int(value, key);
       }},
-     {"sessionKey.encryptionMode", "session_key_enc_mode",
-      [](config_t& c, const std::string& value, const std::string& key) {
-          c.session_key_enc_mode = parse_enc_mode(value, key);
-      }},
      {"distKey.encryptionMode", "dist_key_enc_mode",
       [](config_t& c, const std::string& value, const std::string& key) {
           c.dist_key_enc_mode = parse_enc_mode(value, key);
-      }},
-     {"HmacMode", "hmac_mode",
-      [](config_t& c, const std::string& value, const std::string& key) {
-          c.hmac_mode = parse_hmac_mode(value, key);
       }},
      {"PermanentDistKeyMode", "perm_dist_key_mode",
       [](config_t& c, const std::string& value, const std::string& key) {
@@ -220,9 +208,7 @@ void load_config(config_t& c, const std::string& path) {
     c = config_t{};
     unsigned short purpose_count = 0;
     c.purpose_index = 0;
-    c.hmac_mode = USE_HMAC;
     c.perm_dist_key_mode = NO_PERMANENT_DIST_KEY;
-    c.session_key_enc_mode = AES_128_CBC;
     c.dist_key_enc_mode = AES_128_CBC;
     copy_config_value(c.network_protocol, sizeof(c.network_protocol), "TCP",
                       "network.protocol");

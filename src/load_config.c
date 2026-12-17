@@ -10,8 +10,6 @@
 const char entity_info_name[] = "entityInfo.name";
 const char entity_info_purpose[] = "entityInfo.purpose";
 const char entity_info_numkey[] = "entityInfo.number_key";
-const char session_key_encryption_mode[] = "sessionKey.encryptionMode";
-const char hmac_mode[] = "HmacMode";
 const char permanent_dist_key_mode[] = "PermanentDistKeyMode";
 const char auth_id[] = "authInfo.id";
 const char authinfo_pubkey_path[] = "authInfo.pubkey.path";
@@ -34,10 +32,6 @@ config_type_t get_key_value(char* ptr) {
         return ENTITY_INFO_PURPOSE;
     } else if (strcmp(ptr, entity_info_numkey) == 0) {
         return ENTITY_INFO_NUMKEY;
-    } else if (strcmp(ptr, session_key_encryption_mode) == 0) {
-        return SESSION_KEY_ENCRYPTION_MODE;
-    } else if (strcmp(ptr, hmac_mode) == 0) {
-        return HMAC_MODE;
     } else if (strcmp(ptr, permanent_dist_key_mode) == 0) {
         return PERMANENT_DIST_KEY_MODE;
     } else if (strcmp(ptr, auth_id) == 0) {
@@ -143,15 +137,6 @@ static int parse_config_value(config_t* c, config_type_t type,
         case ENTITY_INFO_NUMKEY:
             c->numkey = atoi(value);
             return 0;
-        case SESSION_KEY_ENCRYPTION_MODE:
-            // Preserve the default for unrecognized session modes, as before.
-            (void)parse_encryption_mode(value, &c->session_key_enc_mode);
-            return 0;
-        case HMAC_MODE:
-            enabled = parse_enabled(value);
-            if (enabled < 0) return -1;
-            c->hmac_mode = enabled ? USE_HMAC : NO_HMAC;
-            return 0;
         case PERMANENT_DIST_KEY_MODE:
             enabled = parse_enabled(value);
             if (enabled < 0) return -1;
@@ -237,11 +222,9 @@ int load_config(config_t* c, const char* path) {
         return -1;
     }
     c->purpose_index = 0;
-    c->hmac_mode = USE_HMAC;
     c->perm_dist_key_mode = NO_PERMANENT_DIST_KEY;
     c->dist_cipher_key_path[0] = '\0';
     c->dist_mac_key_path[0] = '\0';
-    c->session_key_enc_mode = AES_128_CBC;
     c->dist_key_enc_mode = AES_128_CBC;
     int result = parse_config_stream(c, stream);
     fclose(stream);
