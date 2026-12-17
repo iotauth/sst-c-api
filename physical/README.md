@@ -69,7 +69,7 @@ cd pigpio && make && sudo make install
 - pigpio supports the Raspberry Pi 4 and earlier.
 - IR pins are fixed at BCM TX 27 / RX 14 (active-low receiver).
 - LiFi pins default to BCM TX 23 / RX 22. Change them with `--lifi-tx-gpio`, `--lifi-rx-gpio` and `--lifi-led-active-low`.
-- Wiring and protocol details: [`ir_com/README_HK.md`](ir_com/README_HK.md) and [`lifi_com/README.md`](lifi_com/README.md).
+- Wiring and protocol details: [`ir_com/README.md`](ir_com/README.md) and [`lifi_com/README.md`](lifi_com/README.md).
 
 ### Ultrasound: ALSA and ggwave
 

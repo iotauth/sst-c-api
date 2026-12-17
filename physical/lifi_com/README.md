@@ -74,7 +74,7 @@ only, root required.
 
 ## Protocol and timing
 
-Identical to `../ir_com/README_HK.md`: A (handshake client) sends
+Identical to `../ir_com/README.md`: A (handshake client) sends
 authenticated `HK_INIT` (key ID + nonce A), B replies with authenticated
 `HK_READY` (nonce B, tag bound to nonce A), then N mutual challenge/response
 rounds with response-then-challenge serialisation, per-direction scoring,
