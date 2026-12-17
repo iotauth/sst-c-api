@@ -14,10 +14,8 @@ const hk_medium HK_IR = {"IR",
                          {'I', 'H', 'K', '-', 'R', 'E', 'G', '1'},
                          /* the demodulating receiver's AGC recovery */
                          50000};
-/* The TEMT6000 only needs its own rise time (a few hundred us on the bench),
- * so the gap could be much shorter -- but 50 ms is the round gap the clean
- * 600/1200 us bench run used, and the one 5 ms run also had unworkable
- * symbol widths, so nothing shorter is validated yet. */
+/* The TEMT6000 needs only its own rise time between rounds, so a shorter gap
+ * may work; 50 ms is the gap validated with the LiFi symbol widths. */
 const hk_medium HK_LIFI = {
     "LIFI", "LiFi", {'L', 'H', 'K', '-', 'R', 'E', 'G', '1'}, 50000};
 
