@@ -256,6 +256,10 @@ static void context_tests(void) {
     assert(e.count == 2);
     assert(action_gate_evaluate(&k, "RETRIEVE_ITEM", &e, now, NULL) ==
            GATE_ALLOW);
+    /* A refused record drops the earlier evidence too. */
+    assert(action_evidence_record(&e, "PROXIMITY", "DUMMY", &prox) == -1);
+    assert(action_gate_evaluate(&k, "RETRIEVE_ITEM", &e, now, NULL) ==
+           GATE_MISSING_EVIDENCE);
 }
 
 static void run_tests(void) {

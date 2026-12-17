@@ -73,8 +73,10 @@ int action_evidence_init(action_evidence* e, const char* action,
 /* Drops `check`'s evidence; call before (re)running it, so a failed rerun
  * cannot leave an earlier PASS behind. */
 void action_evidence_invalidate(action_evidence* e, const char* check);
-/* Stores `check`'s evidence from `method`, replacing any earlier one.
- * @return 0, or -1 when names are bad or the store is full. */
+/* Stores `check`'s evidence from `method`, replacing any earlier one; a
+ * refused record still drops the earlier one.
+ * @return 0, or -1 when an argument is bad, the method is DUMMY, or the store
+ * is full. */
 int action_evidence_record(action_evidence* e, const char* check,
                            const char* method, const physical_evidence* ev);
 

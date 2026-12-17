@@ -73,9 +73,11 @@ void action_evidence_invalidate(action_evidence* e, const char* check) {
 
 int action_evidence_record(action_evidence* e, const char* check,
                            const char* method, const physical_evidence* ev) {
-    /* DUMMY stands in for an unimplemented sensor; it is never evidence. */
-    if (!e || !ev || !method || !strcmp(method, "DUMMY")) return -1;
+    if (!e) return -1;
+    /* The earlier evidence goes even when this record is refused. */
     action_evidence_invalidate(e, check);
+    /* DUMMY stands in for an unimplemented sensor; it is never evidence. */
+    if (!ev || !method || !strcmp(method, "DUMMY")) return -1;
     if (e->count == FRESHNESS_MAX_CHECKS) return -1;
     unsigned i = e->count;
     if (copy_name(e->entries[i].check, check) ||
