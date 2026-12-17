@@ -28,6 +28,10 @@
 #define BT_CHAL_SIZE (BT_HDR + 1 + 2 + BLE_TIMING_NONCE_SIZE)
 #define BT_RESP_SIZE (BT_HDR + 1 + 2 + BLE_TIMING_TAG_SIZE)
 static const unsigned char BT_LABEL[] = "IoTAuth ble timing v1";
+/* The peer may start the exchange later than this side (e.g. while it still
+ * reads the RSSI report on the session), so a prover waits this much longer
+ * than the receive timeout for its first challenge. */
+#define BT_START_SLACK_MS 15000u
 
 static int write_all(int fd, const unsigned char* buf, size_t n) {
     size_t off = 0;
@@ -85,9 +89,14 @@ static int cmp_u64(const void* a, const void* b) {
     return x < y ? -1 : x > y ? 1 : 0;
 }
 
-/* This side, as prover for `dir`: answer each challenge. */
+/* This side, as prover for `dir`: answer each challenge. Waits up to
+ * `tmo_ms` for each challenge, plus BT_START_SLACK_MS for the first; the
+ * caller restores the socket's own timeout afterwards. */
 static int prove_dir(int sock, const session_key_t* key, unsigned dir,
-                     unsigned rounds) {
+                     unsigned rounds, unsigned tmo_ms) {
+    session_ctl_timeout unused;
+    if (session_ctl_timeout_set(sock, tmo_ms + BT_START_SLACK_MS, &unused))
+        return -1;
     for (unsigned i = 1; i <= rounds; ++i) {
         unsigned char chal[BT_CHAL_SIZE], resp[BT_RESP_SIZE];
         if (read_exact(sock, chal, sizeof(chal))) return -1;
@@ -107,6 +116,8 @@ static int prove_dir(int sock, const session_key_t* key, unsigned dir,
         if (bt_tag(key, dir, i, chal + BT_HDR + 3, resp + BT_HDR + 3))
             return -1;
         if (write_all(sock, resp, sizeof(resp))) return -1;
+        /* Only after answering, so the peer's timed round trip excludes it. */
+        if (i == 1 && session_ctl_timeout_set(sock, tmo_ms, &unused)) return -1;
     }
     return 0;
 }
@@ -177,11 +188,12 @@ int ble_timing_run(int sock, const session_key_t* key, int initiator,
     if (initiator) {
         verify_dir(sock, key, BLE_TIMING_DIR_REQUESTER_VERIFIES, c, r,
                    &aborted);
-        if (!aborted &&
-            prove_dir(sock, key, BLE_TIMING_DIR_TARGET_VERIFIES, c->rounds))
+        if (!aborted && prove_dir(sock, key, BLE_TIMING_DIR_TARGET_VERIFIES,
+                                  c->rounds, tmo_ms))
             aborted = 1;
     } else {
-        if (prove_dir(sock, key, BLE_TIMING_DIR_REQUESTER_VERIFIES, c->rounds))
+        if (prove_dir(sock, key, BLE_TIMING_DIR_REQUESTER_VERIFIES, c->rounds,
+                      tmo_ms))
             aborted = 1;
         if (!aborted)
             verify_dir(sock, key, BLE_TIMING_DIR_TARGET_VERIFIES, c, r,

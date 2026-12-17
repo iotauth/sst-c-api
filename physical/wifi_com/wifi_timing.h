@@ -45,7 +45,9 @@ typedef struct {
     unsigned rounds; /* 1..WIFI_TIMING_MAX_ROUNDS */
     uint64_t
         deadline_us; /* enforce: per-round acceptance deadline (0 if none) */
-    uint64_t recv_timeout_us; /* bound on waiting for each response (>0) */
+    /* Bound on waiting for each response or challenge (>0); a prover waits
+     * 15 s longer for its first challenge, as the peer may start later. */
+    uint64_t recv_timeout_us;
 } wifi_timing_config;
 
 typedef struct {

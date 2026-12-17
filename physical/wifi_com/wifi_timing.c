@@ -22,6 +22,10 @@
 #define WT_CHAL_SIZE (WT_HDR + 1 + 2 + WIFI_TIMING_NONCE_SIZE)
 #define WT_RESP_SIZE (WT_HDR + 1 + 2 + WIFI_TIMING_TAG_SIZE)
 static const unsigned char WT_LABEL[] = "IoTAuth wifi timing v1";
+/* The peer may start the exchange later than this side (e.g. while it still
+ * reads the RSSI report on the session), so a prover waits this much longer
+ * than the receive timeout for its first challenge. */
+#define WT_START_SLACK_MS 15000u
 
 /* Writes exactly `n` bytes. @return 0, or -1 on error. */
 static int write_all(int fd, const unsigned char* buf, size_t n) {
@@ -82,9 +86,14 @@ static int cmp_u64(const void* a, const void* b) {
     return x < y ? -1 : x > y ? 1 : 0;
 }
 
-/* This side, as prover for `dir`: answer each challenge immediately. */
+/* This side, as prover for `dir`: answer each challenge immediately. Waits
+ * up to `tmo_ms` for each challenge, plus WT_START_SLACK_MS for the first;
+ * the caller restores the socket's own timeout afterwards. */
 static int prove_dir(int sock, const session_key_t* key, unsigned dir,
-                     unsigned rounds) {
+                     unsigned rounds, unsigned tmo_ms) {
+    session_ctl_timeout unused;
+    if (session_ctl_timeout_set(sock, tmo_ms + WT_START_SLACK_MS, &unused))
+        return -1;
     for (unsigned i = 1; i <= rounds; ++i) {
         unsigned char chal[WT_CHAL_SIZE], resp[WT_RESP_SIZE];
         if (read_exact(sock, chal, sizeof(chal))) return -1;
@@ -104,6 +113,8 @@ static int prove_dir(int sock, const session_key_t* key, unsigned dir,
         if (wt_tag(key, dir, i, chal + WT_HDR + 3, resp + WT_HDR + 3) ||
             write_all(sock, resp, sizeof(resp)))
             return -1;
+        /* Only after answering, so the peer's timed round trip excludes it. */
+        if (i == 1 && session_ctl_timeout_set(sock, tmo_ms, &unused)) return -1;
     }
     return 0;
 }
@@ -168,9 +179,10 @@ int wifi_timing_run(int sock, const session_key_t* key, int initiator,
         return -1;
     memset(r, 0, sizeof(*r));
 
-    /* Bound every receive on the measurement socket for the whole exchange.
-     * The receive timeout must exceed any response time we still want to
-     * record in measure mode; it is distinct from the acceptance deadline. */
+    /* Bound every receive on the measurement socket for the whole exchange
+     * (a prover's first wait gets start-up slack, see prove_dir). The receive
+     * timeout must exceed any response time we still want to record in
+     * measure mode; it is distinct from the acceptance deadline. */
     session_ctl_timeout saved;
     unsigned tmo_ms = (unsigned)((c->recv_timeout_us + 999) / 1000);
     if (session_ctl_timeout_set(sock, tmo_ms, &saved)) return -1;
@@ -179,11 +191,12 @@ int wifi_timing_run(int sock, const session_key_t* key, int initiator,
     if (initiator) {
         verify_dir(sock, key, WIFI_TIMING_DIR_REQUESTER_VERIFIES, c, r,
                    &aborted);
-        if (!aborted &&
-            prove_dir(sock, key, WIFI_TIMING_DIR_TARGET_VERIFIES, c->rounds))
+        if (!aborted && prove_dir(sock, key, WIFI_TIMING_DIR_TARGET_VERIFIES,
+                                  c->rounds, tmo_ms))
             aborted = 1;
     } else {
-        if (prove_dir(sock, key, WIFI_TIMING_DIR_REQUESTER_VERIFIES, c->rounds))
+        if (prove_dir(sock, key, WIFI_TIMING_DIR_REQUESTER_VERIFIES, c->rounds,
+                      tmo_ms))
             aborted = 1;
         if (!aborted)
             verify_dir(sock, key, WIFI_TIMING_DIR_TARGET_VERIFIES, c, r,
