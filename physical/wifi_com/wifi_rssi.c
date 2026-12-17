@@ -230,8 +230,25 @@ out:
     return rc;
 }
 
-/* Locker side: bind a listener to `iface`'s IPv4 and port. The interface must
- * already be up (wifi_measure_link_up). @return 0 and *listen_fd, or -1. */
+/* Ties `fd` to `iface` (SO_BINDTODEVICE; before Linux 5.7 it needs
+ * CAP_NET_RAW). Binding to the interface's address is not enough: under
+ * Linux's weak host model a packet for a local address is accepted on any
+ * interface, so a peer reaching that address over another link would bypass
+ * the measured one. @return 0, or -1. */
+static int bind_to_iface(int fd, const char* iface) {
+#ifdef SO_BINDTODEVICE
+    return setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, iface,
+                      (socklen_t)strlen(iface) + 1);
+#else
+    (void)fd;
+    (void)iface;
+    return 0;
+#endif
+}
+
+/* Locker side: bind a listener to `iface` and its IPv4 address, and port. The
+ * interface must already be up (wifi_measure_link_up). @return 0 and
+ * *listen_fd, or -1. */
 int wifi_measure_listen(const char* iface, int port, int* listen_fd) {
     char ip[INET_ADDRSTRLEN];
     /* The AP address appears a moment after the link comes up. */
@@ -249,7 +266,8 @@ int wifi_measure_listen(const char* iface, int port, int* listen_fd) {
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
     addr.sin_port = htons((uint16_t)port);
-    if (inet_pton(AF_INET, ip, &addr.sin_addr) != 1 ||
+    if (bind_to_iface(fd, iface) ||
+        inet_pton(AF_INET, ip, &addr.sin_addr) != 1 ||
         bind(fd, (struct sockaddr*)&addr, sizeof(addr)) || listen(fd, 1)) {
         close(fd);
         return -1;
@@ -275,19 +293,24 @@ int wifi_measure_accept(int listen_fd, char* peer_ip, size_t n) {
     return fd;
 }
 
-/* Robot side: connect to the locker's measured-link address, retrying while
- * the link associates. Reports the peer's address on the measured link.
- * @return the connected fd, or -1. */
-int wifi_measure_connect(const char* host, int port, int retries, char* peer_ip,
-                         size_t n) {
+/* Robot side: connect from `iface` to the locker's measured-link address,
+ * retrying while the link associates. Reports the peer's address on the
+ * measured link. @return the connected fd, or -1. */
+int wifi_measure_connect(const char* iface, const char* host, int port,
+                         int retries, char* peer_ip, size_t n) {
     struct sockaddr_in addr;
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
     addr.sin_port = htons((uint16_t)port);
-    if (inet_pton(AF_INET, host, &addr.sin_addr) != 1) return -1;
+    if (!valid_iface(iface) || inet_pton(AF_INET, host, &addr.sin_addr) != 1)
+        return -1;
     for (int t = 0; t <= retries; ++t) {
         int fd = socket(AF_INET, SOCK_STREAM, 0);
         if (fd < 0) return -1;
+        if (bind_to_iface(fd, iface)) {
+            close(fd);
+            return -1;
+        }
         if (connect(fd, (struct sockaddr*)&addr, sizeof(addr)) == 0) {
             int one = 1; /* disable Nagle; see wifi_measure_accept */
             setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));

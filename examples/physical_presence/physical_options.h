@@ -351,8 +351,8 @@ static int physical_wifi_measure_setup_robot(physical_options* o,
         return -1;
     }
     char peer_ip[16];
-    int msock =
-        wifi_measure_connect(cfg.host, cfg.port, 50, peer_ip, sizeof(peer_ip));
+    int msock = wifi_measure_connect(o->co.wifi_iface, cfg.host, cfg.port, 50,
+                                     peer_ip, sizeof(peer_ip));
     if (msock < 0) {
         SST_print_error("WIFI RSSI: failed to connect to %s:%d.", cfg.host,
                         cfg.port);

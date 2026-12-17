@@ -29,8 +29,11 @@ int wifi_station_read(const char* iface, wifi_station_info* out);
  * so the peer answers with a frame. @return 0 when a reply came, else -1. */
 int wifi_probe_peer(const char* iface, const char* peer_ip);
 
-/* The name of the interface whose IPv4 address `sock` is bound to locally,
- * i.e. the link the session actually runs over. @return 0, or -1. */
+/* The name of the interface that holds `sock`'s local IPv4 address. That is
+ * not necessarily the link the traffic uses: under Linux's weak host model a
+ * packet for a local address is accepted on any interface. The measurement
+ * sockets below are therefore also bound to their interface. @return 0, or
+ * -1. */
 int wifi_rssi_socket_iface(int sock, char* iface, size_t capacity);
 
 /* The IPv4 address of `sock`'s peer, as text. @return 0, or -1. */
@@ -54,19 +57,20 @@ int wifi_iface_ipv4(const char* iface, char* out, size_t n);
 int wifi_measure_link_up(const char* script, const char* iface, int is_ap,
                          int minutes, const char* ssid, const char* passphrase);
 
-/* Locker: bind a listener to `iface`'s IPv4 and `port`. @return 0 and
- * *listen_fd, or -1. */
+/* Locker: bind a listener to `iface` (SO_BINDTODEVICE, where available), its
+ * IPv4 address and `port`. @return 0 and *listen_fd, or -1. */
 int wifi_measure_listen(const char* iface, int port, int* listen_fd);
 
 /* Locker: accept one measurement connection; `peer_ip` receives the station's
  * address on the measured link. @return the connected fd, or -1. */
 int wifi_measure_accept(int listen_fd, char* peer_ip, size_t n);
 
-/* Robot: connect to `host`:`port` on the measured link, retrying up to
- * `retries` times while it associates; `peer_ip` receives the AP's address on
- * the measured link. @return the connected fd, or -1. */
-int wifi_measure_connect(const char* host, int port, int retries, char* peer_ip,
-                         size_t n);
+/* Robot: connect to `host`:`port` from `iface` (SO_BINDTODEVICE, where
+ * available), retrying up to `retries` times while the link associates;
+ * `peer_ip` receives the AP's address on the measured link. @return the
+ * connected fd, or -1. */
+int wifi_measure_connect(const char* iface, const char* host, int port,
+                         int retries, char* peer_ip, size_t n);
 
 /* Samples whose RSSI is known to come from a frame received after a point
  * in time. wifi_fresh_begin() records the peer's frame counter; each sample
