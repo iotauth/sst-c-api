@@ -48,7 +48,8 @@ int plan_json_parse(const char* plan, plan_json* j);
  *   1: its selected method is `method` with topology `topology`; *params is
  *      that method's "parameters" token, negative when absent or duplicated
  *      (callers check that it is an object);
- *   0: `check` is absent and not required, or the method is DUMMY;
+ *   0: `plan` is empty (no plan requires nothing), `check` is absent and
+ *      not required, or the method is DUMMY;
  *  -1: malformed plan, `check` required but missing, another method,
  *      or a different topology.
  * A verification requirement names what must hold (PROXIMITY,

@@ -180,7 +180,7 @@ static void plan_tests(void) {
                medium, &c) == -1);
     assert(hk_plan_config("{\"requiredChecks\":[],\"verificationPlan\":{}}",
                           medium, &c) == 0);
-    assert(hk_plan_config("", medium, &c) == -1);
+    assert(hk_plan_config("", medium, &c) == 0); /* no plan */
     assert(hk_plan_config("{", medium, &c) == -1);
     /* The other medium's plan is not this medium's to accept. */
     snprintf(plan, sizeof(plan), fmt,
@@ -190,8 +190,9 @@ static void plan_tests(void) {
     snprintf(plan, sizeof(plan), fmt,
              "\"rounds\":128,\"success_threshold\":1,\"max_delay_us\":1000");
     assert(hk_plan_config(plan, medium, &c) == 1 && hk_required(&c) == 128);
-    /* Every truncated prefix must fail, including midway through strings. */
-    for (size_t i = 0; i < strlen(plan); ++i) {
+    /* Every non-empty truncated prefix must fail, including midway through
+     * strings. */
+    for (size_t i = 1; i < strlen(plan); ++i) {
         char saved = plan[i];
         plan[i] = 0;
         assert(hk_plan_config(plan, medium, &c) == -1);

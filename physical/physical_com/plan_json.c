@@ -163,8 +163,9 @@ int plan_json_parse(const char* plan, plan_json* j) {
 
 int plan_check(const char* plan, const char* check, const char* method,
                const char* topology, plan_json* j, int* params) {
-    if (!check || !method || !topology || !params || plan_json_parse(plan, j))
-        return -1;
+    if (!plan || !check || !method || !topology || !params) return -1;
+    if (!*plan) return 0; /* no plan: nothing is required */
+    if (plan_json_parse(plan, j)) return -1;
     int required = plan_json_field(j, 0, "requiredChecks"), is_required = 0;
     if (required < 0 || j->t[required].type != '[') return -1;
     for (int i = required + 1; i < j->t[required].next; i = j->t[i].next) {

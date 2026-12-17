@@ -136,7 +136,10 @@ static void plan_tests(void) {
      * an ULTRASOUND selection in spite of their -1. */
     hk_config ir;
     assert(hk_plan_config(plan, &HK_IR, &ir) == -1);
-    for (size_t i = 0; i < strlen(plan); ++i) {
+    /* Every non-empty truncated prefix fails; an empty plan selects
+     * nothing. */
+    assert(ultrasonic_echo_plan_config("", &c, &id) == 0);
+    for (size_t i = 1; i < strlen(plan); ++i) {
         char saved = plan[i];
         plan[i] = 0;
         assert(ultrasonic_echo_plan_config(plan, &c, &id) == -1);
