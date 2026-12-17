@@ -142,6 +142,7 @@ static int respond(SST_session_ctx_t* s, const uwb_range_radio* radio,
         return -1;
     if (radio->respond(radio->ctx, &params)) {
         SST_print_error("UWB range: could not start responding.");
+        radio->stop(radio->ctx); /* it may have started before failing */
         return -1;
     }
     int rc = send_msg(s, MSG_READY, &d, 1) ||

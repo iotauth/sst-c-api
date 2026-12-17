@@ -37,13 +37,13 @@ typedef struct endpoint {
 
 static int respond(void* ctx, const uwb_range_session* s) {
     endpoint* e = ctx;
-    if (e->fail_respond) return -1;
     freshness_now_us(&e->responded_at);
     pthread_mutex_lock(&e->air->lock);
     e->air->responding = 1;
     e->air->params = *s;
     pthread_mutex_unlock(&e->air->lock);
-    return 0;
+    /* A failure may come after the radio has already started responding. */
+    return e->fail_respond ? -1 : 0;
 }
 
 static int initiate(void* ctx, const uwb_range_session* s, unsigned samples,
@@ -295,6 +295,7 @@ int main(void) {
     e[1].fail_respond = 1;
     exchange(e);
     assert(e[0].rc == -1 && e[1].rc == -1);
+    assert(!shared_air.responding); /* the failed responder was stopped */
 
     /* Invalid config is rejected before anything is sent. */
     init(e);
