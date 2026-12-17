@@ -439,12 +439,10 @@ SST_session_ctx_t* server_secure_comm_setup_via_lifi(
     int hs1_length = 0;
     SST_print_log(
         "LiFi handshake: listening for handshake1 (Ctrl+C to stop)...");
+    // A framing error while waiting is noise or a partial frame, not the
+    // peer giving up: keep listening for a whole handshake1.
     while (hs1_length <= 0) {
         hs1_length = lifi_rx_buf(hs1, sizeof(hs1), 0);
-        if (hs1_length < 0) {
-            lifi_deinit();
-            return NULL;
-        }
     }
     SST_print_log("LiFi handshake: received handshake1 (%d bytes).",
                   hs1_length);

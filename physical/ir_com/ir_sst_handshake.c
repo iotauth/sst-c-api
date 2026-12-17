@@ -287,12 +287,10 @@ SST_session_ctx_t* server_secure_comm_setup_via_ir(
     unsigned char hs1[256];
     int hs1_length = 0;
     SST_print_log("IR handshake: listening for handshake1 (Ctrl+C to stop)...");
+    // A framing error while waiting is noise or a partial frame, not the
+    // peer giving up: keep listening for a whole handshake1.
     while (hs1_length <= 0) {
         hs1_length = ir_rx_buf(hs1, sizeof(hs1), 0);
-        if (hs1_length < 0) {
-            ir_deinit();
-            return NULL;
-        }
     }
     SST_print_log("IR handshake: received handshake1 (%d bytes).", hs1_length);
 
