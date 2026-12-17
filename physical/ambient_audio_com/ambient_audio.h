@@ -11,7 +11,13 @@
  * keyed echo, this is a passive comparison, not a timed challenge--response:
  * the similarity score is evidence of a shared acoustic environment, not a
  * distance bound. The DSP (1/3-octave normalized cross-correlation) runs in
- * the Python ambient_audio tool, invoked through the compare callback. */
+ * the Python ambient_audio tool, invoked through the compare callback.
+ *
+ * Each side trusts the peer to send its own recording. The responder receives
+ * the requester's recording before it sends its own, so a dishonest responder
+ * could echo the requester's recording back and match it. The check assumes
+ * two honest endpoints and an attacker relaying between them, who cannot
+ * alter the recordings on the authenticated session. */
 
 #define AMBIENT_AUDIO_VERSION 1
 #define AMBIENT_AUDIO_RECORDING_MS_LIMIT 10000u
