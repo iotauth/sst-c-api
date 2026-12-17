@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/time.h>
+#include <time.h>
 
 #include "../../src/c_common.h"
 #include "../../src/c_crypto.h"
@@ -134,14 +134,14 @@ static int ggwave_rx_buf(ggwave_Instance instance, snd_pcm_t* mic,
     int frames_to_read = 1024;
     char* buffer = (char*)malloc(frames_to_read * 2);
     if (buffer == NULL) return -1;
-    struct timeval loop_start, now;
-    gettimeofday(&loop_start, NULL);
+    struct timespec loop_start, now;
+    clock_gettime(CLOCK_MONOTONIC, &loop_start);
 
     int result = 0;
     while (1) {
-        gettimeofday(&now, NULL);
+        clock_gettime(CLOCK_MONOTONIC, &now);
         double elapsed = (now.tv_sec - loop_start.tv_sec) +
-                         (now.tv_usec - loop_start.tv_usec) / 1000000.0;
+                         (now.tv_nsec - loop_start.tv_nsec) / 1e9;
         if (timeout_sec > 0 && elapsed > timeout_sec) {
             result = 0;
             break;
