@@ -13,8 +13,7 @@
 //
 // The returned session_ctx has no usable socket (sock is left at -1);
 // send_secure_message()/receive_thread_read_one_each() are not supported on
-// it yet, since they are hard-coded to socket I/O. Use this only to
-// establish and verify the handshake for now.
+// it, since they are hard-coded to socket I/O.
 // @param s_key Session key to use for the handshake (already obtained from
 // Auth over TCP).
 // @return Connected session_ctx, or NULL on failure.

@@ -19,14 +19,15 @@ in catalog order), with:
 
 Auth validates rounds in `{32,64,128}`, a threshold in `(0,1]` with at most six
 decimal places, and an integer delay in `[1,1000000]` microseconds (the same
-check runs for `LIFI`). Each endpoint must have both IR capabilities. Explicitly empty runtime capabilities mean
-unavailable. Group capability unions cannot stand in for a duplex endpoint.
+check runs for `LIFI`). The requester and the target each need both IR
+capabilities (sensor and actuator); for a group target, Auth checks the union
+of its members' capabilities. Explicitly empty runtime capabilities mean
+unavailable.
 
-The plan is persisted in the session key's cached crypto spec. Key-ID retrieval
-returns that same plan; it does not generate a new challenge for the Locker.
-Legacy cached crypto-spec strings remain readable. Old keys without a plan must
-be replaced for this demo. Updating a catalog requires updating the Auth DB and
-requesting new session keys; it does not change plans on already issued keys.
+Auth stores the plan with the session key, so the Locker, which fetches the
+key by its ID, gets the same plan; no new challenge is generated for it. A
+changed catalog applies only after the Auth DB is regenerated and new session
+keys are requested; keys already issued keep their plans.
 
 DUMMY is the last PROXIMITY method, selected only when neither endpoint pair
 has any proximity hardware. It is never action-gate evidence, so a DUMMY plan
