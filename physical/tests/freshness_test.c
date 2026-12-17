@@ -114,6 +114,10 @@ static void plan_tests(void) {
     };
     for (size_t i = 0; i < sizeof(bad_plans) / sizeof(*bad_plans); ++i)
         assert(freshness_plan_parse(bad_plans[i], &p) == -1);
+    /* A full, unterminated challenge buffer is refused, not overrun. */
+    char unterminated[MAX_CHALLENGE_LENGTH];
+    memset(unterminated, '{', sizeof(unterminated));
+    assert(freshness_plan_parse(unterminated, &p) == -1);
 }
 
 /* Evaluates RETRIEVE_ITEM under `k` with PROXIMITY evidence `prox` and,

@@ -153,7 +153,9 @@ int plan_json_name(const plan_json* j, int i, char* out, size_t capacity) {
 }
 
 int plan_json_parse(const char* plan, plan_json* j) {
-    if (!plan || !j || strlen(plan) >= MAX_CHALLENGE_LENGTH) return -1;
+    if (!plan || !j ||
+        strnlen(plan, MAX_CHALLENGE_LENGTH) == MAX_CHALLENGE_LENGTH)
+        return -1;
     j->p = plan;
     j->count = 0;
     if (value(j, 0) != 0) return -1;

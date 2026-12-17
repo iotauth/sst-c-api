@@ -40,7 +40,8 @@ int plan_json_scaled(const plan_json* j, int i, unsigned scale, unsigned* out);
 int plan_json_name(const plan_json* j, int i, char* out, size_t capacity);
 
 /* Tokenizes the whole of `plan`, which must be one JSON object shorter
- * than MAX_CHALLENGE_LENGTH. @return 0, or -1 when malformed. */
+ * than MAX_CHALLENGE_LENGTH; an unterminated challenge buffer is refused
+ * without reading past it. @return 0, or -1 when malformed. */
 int plan_json_parse(const char* plan, plan_json* j);
 
 /* Parses `plan` into `j` and finds the requirement `check` (e.g. "PROXIMITY"):
