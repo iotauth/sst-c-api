@@ -194,7 +194,9 @@ static void physical_options_parse(int argc, char* argv[], int robot,
             physical_options_usage(argv[0], robot);
     }
 #ifdef HAVE_LIFI_TRANSPORT
-    lifi_configure(o->lifi_tx_gpio, o->lifi_rx_gpio, o->lifi_led_active_low);
+    if (lifi_configure(o->lifi_tx_gpio, o->lifi_rx_gpio,
+                       o->lifi_led_active_low))
+        physical_options_usage(argv[0], robot);
 #endif
 }
 
