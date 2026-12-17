@@ -27,7 +27,8 @@ int session_ctl_recv(SST_session_ctx_t* s, const unsigned char* prefix,
                      unsigned prefix_len, unsigned char* msg, unsigned len,
                      const char* who);
 
-/* Bounds every read on `sock` by `ms`, remembering the previous bound.
+/* Bounds every read on `sock` by `ms` (at least 1 ms: 0 would mean no
+ * bound), remembering the previous bound.
  * session_ctl_timeout_set fails (-1) without changing the socket if the
  * previous bound cannot be read. */
 typedef struct {
