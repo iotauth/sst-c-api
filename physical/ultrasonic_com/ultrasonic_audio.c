@@ -83,11 +83,9 @@ ultrasonic_audio* ultrasonic_audio_open(const char* mic_device,
         ultrasonic_audio_close(a);
         return NULL;
     }
-    /* The first playback after opening the USB speaker loses its start
-     * (measured on the Pis: a fresh process playing once was decoded as
-     * little as 4/10, vs 10/10 for later playbacks), which costs ggwave its
-     * start marker. Spend that first playback on silence, here, outside
-     * any timed window. */
+    /* The first playback after opening the USB speaker loses its start,
+     * which costs ggwave its start marker. Spend that first playback on
+     * silence, here, outside any timed window. */
     static const int16_t silence[SAMPLE_RATE * WARMUP_MS / 1000];
     if (play(a->spk, silence,
              (snd_pcm_sframes_t)(sizeof(silence) / sizeof(silence[0])))) {

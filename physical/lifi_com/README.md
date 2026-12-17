@@ -1,4 +1,4 @@
-# LiFi transport and mutual HK prototype
+# LiFi transport and mutual HK
 
 Visible-light counterpart of `../ir_com`: an LED on one side and a TEMT6000
 phototransistor on the other carry the SST handshake (`--comm_type lifi`)
@@ -39,18 +39,14 @@ beyond the numbers:
   it on, `lifi_init()` sets the level before the mode) so the peer never sees
   a false symbol at the handshake → HK transition.
 - **Received symbols are narrower than sent.** The sensor falls slower
-  than it rises: on a bench run with 600/1200 µs symbols, 600 µs arrived as ~420 µs
-  and 1200 µs as ~1020 µs (~180 µs less). The IR 300/600 µs symbols would
-  both decode as 0, and 350/890 µs mostly failed (short bits land at the
-  glitch floor). LiFi uses the settings that ran 224/224 clean on the
-  bench pair: 600/1200 µs symbols, a 900 µs decode split, a 300 µs
-  glitch floor, a 2000 µs sync marker with a 1500 µs sync threshold.
+  than it rises, so every dark symbol arrives ~180 µs narrower: 600 µs as
+  ~420 µs and 1200 µs as ~1020 µs. The IR 300/600 µs symbols would both
+  decode as 0, so LiFi uses 600/1200 µs symbols, a 900 µs decode split, a
+  300 µs glitch floor, a 2000 µs sync marker with a 1500 µs sync threshold.
 - **No AGC.** The per-bit settle gap in the byte framing only has to cover
-  the sensor's recovery, so it could be far below IR's 25 ms; it is 5 ms
-  (`LIFI_INTER_BIT_GAP_US`) for now, untested and deliberately generous.
-  The HK inter-bit pause (`HK_LIFI.inter_bit_us`) stays at the 50 ms round
-  gap the clean bench run used; the only shorter run (5 ms) also had
-  unworkable widths, so nothing shorter is validated.
+  the sensor's recovery, so it is far below IR's 25 ms: 5 ms
+  (`LIFI_INTER_BIT_GAP_US`), deliberately generous. The HK inter-bit pause
+  (`HK_LIFI.inter_bit_us`) is 50 ms; no shorter pause has been validated.
 
 Ambient light matters: the sensor feeds a bare GPIO input, so the Pi's logic
 threshold is the comparator. Bright rooms pin the input high (pulses
@@ -62,8 +58,7 @@ the IR bursts, so widths are DMA-timed and the RTT's "TX finished" boundary
 (`gpioWaveTxBusy()` clearing) is defined the same way as for IR.
 
 Self-illumination (your own LED reaching your own sensor) is not handled:
-the intended setup is a Z across a wall, one LED→sensor pair per side. On the
-bench, the initiator's sensor was never lit by its own LED.
+the intended setup is a Z across a wall, one LED→sensor pair per side.
 
 ### Wiring
 
@@ -95,11 +90,10 @@ HK controls 60 s, HK bit leading edge 1.1 s.
 
 What RTT means here: light covers a metre and back in 6.7 ns, below the 1 µs
 tick. RTT is sensor rise time + responder software latency + jitter — a
-latency budget, not metres. The 600/1200 µs bench run measured
-210–305 µs to the response's leading edge. `complete_rtt_us` in the
-production path additionally includes the response symbol's own width as
-received (~420 or ~1020 µs), so a long-bit response completes ~1300 µs
-after the challenge. The `max_delay_us` in Auth's catalog must be
+latency budget, not metres. `complete_rtt_us` runs to the end of the
+response symbol, so it also includes that symbol's own width as received
+(~420 or ~1020 µs): a long-bit response completes ~1300 µs after the
+challenge. The `max_delay_us` in Auth's catalog must be
 calibrated against that: the IR value of 1300 µs would reject every honest
 long-bit response; the reference catalog uses 2000 for `LIFI`. Everything in the IR
 README about jitter, missing hardware timestamps, and the 0.8 threshold
@@ -164,10 +158,3 @@ wrap, key/key-ID mismatch, expired keys, tampered INIT/READY, READY replay,
 malformed plans), plus an IR-vs-LiFi run showing the labels keep the
 registers apart. It verifies protocol logic, not GPIO timing or relay
 resistance.
-
-## Tuning status
-
-The handshake and HK adapter in `lifi_sst_handshake.c` use the symbol
-widths, thresholds and 50 ms pause from the clean bench run; the byte
-framing gap and the timeouts were chosen from the measured sensor latency,
-not tuned on the Pis.

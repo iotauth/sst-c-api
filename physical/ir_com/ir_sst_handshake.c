@@ -31,8 +31,7 @@
 // Settle time before each pulse. Cheap 38kHz IR receiver modules have an
 // AGC/hold-time after a burst ends, so back-to-back pulses without this gap
 // would be missed or merged. 25 ms is the lowest value that completed a full
-// handshake reliably on the Robot/Locker pair (20 ms failed Locker->Robot
-// only; 10 and 15 ms never locked onto a frame).
+// handshake reliably on the Robot/Locker pair.
 #define IR_INTER_BIT_GAP_US 25000
 #define IR_MAX_PAYLOAD 255  // fits in the 1-byte length header
 

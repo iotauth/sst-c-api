@@ -3,21 +3,19 @@
 // requires root at runtime (pigpio needs direct GPIO access). pigpio does not
 // support the Pi 5.
 //
-// Physical layer, as validated on the bench: the LED is ON
-// at idle (mark) and a symbol is a DARK interval of a given width. The
-// TEMT6000 is non-inverting, so the sensor pin reads 0 for the duration of a
-// pulse and 1 otherwise. There is no carrier and no demodulating receiver,
-// which changes three things relative to ../ir_com/ir_sst_handshake.c:
+// Physical layer: the LED is ON at idle (mark) and a symbol is a DARK interval
+// of a given width. The TEMT6000 is non-inverting, so the sensor pin reads 0
+// for the duration of a pulse and 1 otherwise. There is no carrier and no
+// demodulating receiver, which changes three things relative to
+// ../ir_com/ir_sst_handshake.c:
 //
 //  * The line is only at mark while the PEER's LED is lit, so "dark for
 //    longer than any symbol" means the peer is off/misaligned, not a frame.
 //    The receiver waits that out instead of failing, and both sides keep
 //    their LED lit across every phase (handshake -> HK).
 //  * The sensor falls slower than it rises, so every dark symbol is received
-//    NARROWER than sent (~180 us less on the recorded 600/1200 us run:
-//    600 -> ~420 us, 1200 -> ~1020 us). The IR 300/600 us symbols would both
-//    decode as 0, and 350/890 us mostly failed (short bits arrive at the
-//    glitch floor). 600/1200 us ran 224/224 clean on the bench; the
+//    ~180 us NARROWER than sent (600 -> ~420 us, 1200 -> ~1020 us). The IR
+//    300/600 us symbols would both decode as 0, so LiFi uses 600/1200 us; the
 //    thresholds are derived from them (split at the midpoint, glitch floor
 //    at half the short width).
 //  * No AGC: the per-bit settle gap only has to cover the sensor's own
@@ -44,7 +42,7 @@
 #include "../../src/c_secure_comm.h"
 #include "../physical_com/hk.h"
 
-// Dark widths as sent (the bench-validated settings).
+// Dark widths as sent.
 // Received widths come back ~180 us narrower (see above).
 #define LIFI_SHORT_US 600            // bit 0
 #define LIFI_LONG_US 1200            // bit 1
@@ -58,8 +56,7 @@
 // Settle time before each pulse of the byte framing, so the peer's sensor has
 // relit and its receive loop is back to waiting for an edge. The sensor's
 // rise time plus polling slack is a few hundred us, so this is deliberately
-// generous (not bench-tuned): an 80-byte handshake message is still ~4 s,
-// against ~16 s for IR. Lower it once the handshake is known to work.
+// generous: an 80-byte handshake message is still ~4 s, against ~16 s for IR.
 #define LIFI_INTER_BIT_GAP_US 5000
 // Lead before a control message so the peer has entered frame RX. Longer
 // than IR's 25 ms because both sides re-init pigpio (~100 ms) between the
@@ -323,7 +320,7 @@ static int lifi_rx_buf(unsigned char* out_buf, int out_buf_size,
 }
 
 // Confirms the sensor sees the peer's lit LED before we start. Not fatal on
-// its own -- lifi_rx_buf() waits for light -- but the most common bench
+// its own -- lifi_rx_buf() waits for light -- but the most common setup
 // failure, so worth one clear line up front.
 static void report_idle_level(void) {
     int high = 0, samples = 100;

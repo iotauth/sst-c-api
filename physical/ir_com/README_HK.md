@@ -1,4 +1,4 @@
-# Mutual IR HK prototype
+# Mutual IR HK
 
 The physical-presence Robot and Locker run this exchange **after the SST
 handshake**, when Auth selects `verificationPlan.PROXIMITY.selectedMethod.method
@@ -72,7 +72,7 @@ measurement of the peer (successes against the challenges it issued), not a
 mutual, cross-reported verdict. One endpoint can locally pass while the other
 fails (e.g. if only one direction's responses were corrupted or delayed); each
 endpoint gates its own action on its own result only. An application that
-needs a joint, mutually-confirmed outcome would have to add that exchange back
+needs a joint, mutually-confirmed outcome would have to add such an exchange
 itself.
 
 A successful round requires **both** the expected bit and
@@ -91,29 +91,22 @@ with fresh nonces. Expired keys are rejected.
 GPIO wiring is BCM TX 27 / RX 14, active-low RX, approximately 38 kHz carrier.
 Bit bursts are 300/600 us (wave generation rounds to whole carrier cycles),
 decode split 450 us, accepted received widths 150–900 us. There is no intentional
-sleep before the rapid response. The existing **50 ms receiver recovery gap**
-is retained between a response and the next challenge, outside the measured
-challenge/response interval. Logs are emitted only after the exchange.
+sleep before the rapid response. A **50 ms receiver recovery gap** separates
+a response from the next challenge, outside the measured challenge/response
+interval. Logs are emitted only after the exchange.
 
-The slow INIT/READY controls use the existing IR byte framing, whose per-bit
-spacing (`IR_INTER_BIT_GAP_US`) was empirically tuned down on the real
-Robot/Locker pair from the original 50 ms to 25 ms (10/15/20 ms all failed --
-20 ms failed asymmetrically, Locker->Robot only). At 25 ms/bit, INIT (49
-bytes) takes about 10 s and READY (41 bytes) about 8.4 s, roughly 18-19 s for
-both -- down from the original ~140 s for four 86-byte messages at 50 ms/bit,
-from a combination of dropping the completion exchange (4 messages -> 2),
-shrinking each message (86 -> 49/41 bytes), and the halved per-bit spacing.
-The 2 ms READY guard does not remove these framing costs. Optimizing this
-further (e.g. tuning the per-bit spacing per direction, since the 20 ms
-failure was asymmetric) is a separate hardware task.
+The slow INIT/READY controls use the IR byte framing, whose per-bit spacing
+(`IR_INTER_BIT_GAP_US`) is 25 ms, the shortest that completed full handshakes
+reliably on the Robot/Locker pair. At 25 ms/bit, INIT (49 bytes) takes about
+10 s and READY (41 bytes) about 8.4 s, roughly 18-19 s for both. The 2 ms
+READY guard does not remove these framing costs.
 
-The old approximately 450 us leading-edge RTT is not directly comparable to
-`complete_rtt_us`. The 1300 us catalog limit is a starting value from the
-bench, not a calibrated bound for this encoder/measurement boundary. Linux scheduling and
-GPIO polling introduce jitter, including uncertainty in the observed TX end.
-This implementation has no hardware timestamping or formal room-scale distance
-bound. Hardware evaluation must establish the honest latency distribution and
-which additional relay delays are rejected. Noise tolerance reduces rejection
+The 1300 us catalog limit is a starting value, not a calibrated bound for this
+encoder/measurement boundary. Linux scheduling and GPIO polling introduce
+jitter, including uncertainty in the observed TX end. This implementation has
+no hardware timestamping or formal room-scale distance bound. The honest
+latency distribution, and which additional relay delays are rejected, must be
+established on the target hardware. Noise tolerance reduces rejection
 of honest devices and also increases attack acceptance; 0.8 is a demo choice,
 not a security recommendation. The original HK `(3/4)^N` claim must not be
 applied to this mutual, error-tolerant variant without analysis.
@@ -162,8 +155,7 @@ that does not select IR cannot make an intended IR test appear successful.
 The portable test runs both protocol roles through a simulated link with
 virtual timestamps. It tests all round counts, threshold boundaries in both
 directions (including the case where only one side's tally crosses the
-threshold, since there's no longer a completion exchange to couple the two
-outcomes), late-but-correct responses, timer wrap, key/key-ID mismatches,
+threshold), late-but-correct responses, timer wrap, key/key-ID mismatches,
 expired keys, tampered INIT/READY controls, READY replay, and malformed
 plans. These tests verify protocol logic; they do not validate GPIO timing or
 real relay resistance.
