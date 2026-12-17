@@ -5,10 +5,10 @@
 
 /* Bounded JSON reader for Auth's verification plan, shared by every
  * physical-check method. The whole plan is tokenized once (at most
- * PLAN_JSON_MAX_TOKENS values, nesting depth 16); fields are then looked up
- * only in their owning object, never by substring search, and a duplicated
- * key is an error. Keys may not contain escapes, so no two spellings of one
- * key exist. */
+ * PLAN_JSON_MAX_TOKENS values, none more than 16 levels below the top-level
+ * object); fields are then looked up only in their owning object, never by
+ * substring search, and a duplicated key is an error. Keys may not contain
+ * escapes, so no two spellings of one key exist. */
 
 #define PLAN_JSON_MAX_TOKENS 512
 
@@ -46,7 +46,8 @@ int plan_json_parse(const char* plan, plan_json* j);
 
 /* Parses `plan` into `j` and finds the requirement `check` (e.g. "PROXIMITY"):
  *   1: its selected method is `method` with topology `topology`; *params is
- *      that method's "parameters" object token;
+ *      that method's "parameters" token, negative when absent or duplicated
+ *      (callers check that it is an object);
  *   0: `check` is absent and not required, or the method is DUMMY;
  *  -1: malformed plan, `check` required but missing, another method,
  *      or a different topology.

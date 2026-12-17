@@ -104,8 +104,6 @@ int plan_json_field(const plan_json* p, int object, const char* name) {
     }
     return found;
 }
-/* JSON integer (optionally negative) within [min, max]; fractions and
- * exponents reject. */
 int plan_json_is(const plan_json* j, int i, const char* s) {
     return i >= 0 && eq(&j->t[i], s);
 }
