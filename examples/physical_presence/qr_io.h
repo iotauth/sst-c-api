@@ -5,6 +5,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "../../physical/physical_com/plan_json.h"
 #include "../../src/c_common.h"
 
 /* Camera QR scanning (robot) and framebuffer QR display (locker) for the
@@ -13,19 +14,20 @@
  *   display: qrencode (render) + fbi (show on /dev/fb0)
  * These are Linux/Pi-only and fail gracefully (returning -1) elsewhere. */
 
-/* True when Auth's plan grants `role` ("requester"/"target") capability `cap`,
+/* True when Auth's plan grants `role` ("requester"/"target") the sensor `cap`,
  * read from the plan's effectiveCapabilities. This is how the robot confirms
  * Auth actually assigned it a camera before scanning. */
 static int plan_grants_capability(const char* challenge, const char* role,
                                   const char* cap) {
-    char caps[512], role_obj[512], quoted[64];
-    if (extract_json_object_value(challenge, "effectiveCapabilities", caps,
-                                  sizeof(caps)) != 0)
-        return 0;
-    if (extract_json_object_value(caps, role, role_obj, sizeof(role_obj)) != 0)
-        return 0;
-    snprintf(quoted, sizeof(quoted), "\"%s\"", cap);
-    return strstr(role_obj, quoted) != NULL;
+    plan_json j;
+    if (plan_json_parse(challenge, &j)) return 0;
+    int caps = plan_json_field(&j, 0, "effectiveCapabilities");
+    int sensors =
+        plan_json_field(&j, plan_json_field(&j, caps, role), "sensors");
+    if (sensors < 0 || j.t[sensors].type != '[') return 0;
+    for (int i = sensors + 1; i < j.t[sensors].next; i = j.t[i].next)
+        if (plan_json_is(&j, i, cap)) return 1;
+    return 0;
 }
 
 /* True when `s` is a non-empty entity name shorter than `capacity` made only of
