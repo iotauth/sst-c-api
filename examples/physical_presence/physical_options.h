@@ -52,9 +52,9 @@ typedef struct {
      * brings the dongle link up itself (locker=AP, robot=station) and runs the
      * proximity check over a dedicated socket on it. */
     const char*
-        wifi_link_script;     /* path to wifi_com/wifi_link.sh, NULL = off */
-    int wifi_link_minutes;    /* link auto-down timer, passed to the script */
-    int wifi_measure_port;    /* measurement socket port on the link */
+        wifi_link_script;  /* path to wifi_com/wifi_link.sh, NULL = off */
+    int wifi_link_minutes; /* link auto-down timer, passed to the script */
+    int wifi_measure_port; /* measurement socket port on the link */
     int lifi_tx_gpio, lifi_rx_gpio, lifi_led_active_low;
     /* QR robot--locker discovery: the robot scans the locker's QR with its
      * camera (only if Auth's plan grants it "Camera"); the locker shows its own
