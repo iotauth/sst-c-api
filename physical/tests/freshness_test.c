@@ -9,7 +9,7 @@
 
 #define T0 1000000000ull /* an arbitrary monotonic time, us */
 
-static const char* plan2(unsigned co_ms, unsigned hp_ms,
+static const char* plan2(unsigned prox_ms, unsigned hp_ms,
                          const char* hp_method) {
     static char plan[MAX_CHALLENGE_LENGTH];
     snprintf(plan, sizeof(plan),
@@ -19,7 +19,7 @@ static const char* plan2(unsigned co_ms, unsigned hp_ms,
              "\"method\":\"UWB\",\"parameters\":{\"samples\":20}}},"
              "\"HUMAN_PRESENCE\":{\"topology\":\"LOCAL\",\"freshness_ms\":%u,"
              "\"selectedMethod\":{\"method\":\"%s\",\"parameters\":{}}}}}",
-             co_ms, hp_ms, hp_method);
+             prox_ms, hp_ms, hp_method);
     return plan;
 }
 
@@ -113,14 +113,15 @@ static void plan_tests(void) {
         assert(freshness_plan_parse(bad_plans[i], &p) == -1);
 }
 
-/* Evaluates RETRIEVE_ITEM under `k` with PROXIMITY evidence `co` and,
+/* Evaluates RETRIEVE_ITEM under `k` with PROXIMITY evidence `prox` and,
  * when given, HUMAN_PRESENCE evidence `hp`. */
-static gate_decision judge(const session_key_t* k, const physical_evidence* co,
+static gate_decision judge(const session_key_t* k,
+                           const physical_evidence* prox,
                            const physical_evidence* hp, uint64_t now,
                            gate_report* r) {
     action_evidence e;
     assert(action_evidence_init(&e, "RETRIEVE_ITEM", k) == 0);
-    if (co) assert(action_evidence_record(&e, "PROXIMITY", "UWB", co) == 0);
+    if (prox) assert(action_evidence_record(&e, "PROXIMITY", "UWB", prox) == 0);
     if (hp)
         assert(action_evidence_record(&e, "HUMAN_PRESENCE", "CAMERA", hp) == 0);
     return action_gate_evaluate(k, "RETRIEVE_ITEM", &e, now, r);
@@ -128,34 +129,34 @@ static gate_decision judge(const session_key_t* k, const physical_evidence* co,
 
 static void decision_tests(void) {
     session_key_t k = key_with(plan2(10000, 1000, "CAMERA"), 7);
-    physical_evidence co = passing(T0), hp = passing(T0 + 5000000);
+    physical_evidence prox = passing(T0), hp = passing(T0 + 5000000);
     gate_report r;
 
     /* All fresh. Exactly at a bound passes; one microsecond more is stale.
      * HUMAN_PRESENCE (1 s) is the binding bound here. */
-    assert(judge(&k, &co, &hp, T0 + 5001000, &r) == GATE_ALLOW);
+    assert(judge(&k, &prox, &hp, T0 + 5001000, &r) == GATE_ALLOW);
     assert(r.count == 2 && r.checks[0].age_us == 5001000 &&
            r.checks[1].age_us == 1000);
-    assert(judge(&k, &co, &hp, T0 + 6000000, &r) == GATE_ALLOW);
-    assert(judge(&k, &co, &hp, T0 + 6000001, &r) == GATE_STALE_EVIDENCE);
+    assert(judge(&k, &prox, &hp, T0 + 6000000, &r) == GATE_ALLOW);
+    assert(judge(&k, &prox, &hp, T0 + 6000001, &r) == GATE_STALE_EVIDENCE);
     assert(r.checks[0].decision == GATE_ALLOW &&
            r.checks[1].decision == GATE_STALE_EVIDENCE);
 
     /* The earlier check expired while the later one was collected. */
     hp = passing(T0 + 9999000);
-    assert(judge(&k, &co, &hp, T0 + 10000000, &r) == GATE_ALLOW);
-    assert(judge(&k, &co, &hp, T0 + 10000001, &r) == GATE_STALE_EVIDENCE);
+    assert(judge(&k, &prox, &hp, T0 + 10000000, &r) == GATE_ALLOW);
+    assert(judge(&k, &prox, &hp, T0 + 10000001, &r) == GATE_STALE_EVIDENCE);
     assert(r.checks[0].decision == GATE_STALE_EVIDENCE &&
            r.checks[1].decision == GATE_ALLOW);
 
     /* Any missing, failed, aborted or untimed check denies. */
     uint64_t now = T0 + 10000000;
-    assert(judge(&k, &co, NULL, now, &r) == GATE_MISSING_EVIDENCE);
+    assert(judge(&k, &prox, NULL, now, &r) == GATE_MISSING_EVIDENCE);
     assert(judge(&k, NULL, &hp, now, &r) == GATE_MISSING_EVIDENCE);
-    physical_evidence bad = co;
+    physical_evidence bad = prox;
     bad.local_pass = 0;
     assert(judge(&k, &bad, &hp, now, &r) == GATE_CHECK_FAILED);
-    bad = co;
+    bad = prox;
     bad.complete = 0;
     bad.local_pass = 0;
     assert(judge(&k, &bad, &hp, now, &r) == GATE_ABORTED);
@@ -167,17 +168,17 @@ static void decision_tests(void) {
     /* Inconsistent times: from the future, missing, or reversed. */
     bad = passing(now);
     assert(judge(&k, &bad, &hp, now, &r) == GATE_CLOCK_ERROR);
-    bad = co;
+    bad = prox;
     bad.observed_not_before_us = 0;
     assert(judge(&k, &bad, &hp, now, &r) == GATE_CLOCK_ERROR);
-    bad = co;
-    bad.collection_completed_us = co.observed_not_before_us - 1;
+    bad = prox;
+    bad.collection_completed_us = prox.observed_not_before_us - 1;
     assert(judge(&k, &bad, &hp, now, &r) == GATE_CLOCK_ERROR);
 
     /* Evidence from another method than the plan selects does not count. */
     action_evidence e;
     assert(action_evidence_init(&e, "RETRIEVE_ITEM", &k) == 0);
-    assert(action_evidence_record(&e, "PROXIMITY", "WIFI_RSSI", &co) == 0);
+    assert(action_evidence_record(&e, "PROXIMITY", "WIFI_RSSI", &prox) == 0);
     assert(action_evidence_record(&e, "HUMAN_PRESENCE", "CAMERA", &hp) == 0);
     assert(action_gate_evaluate(&k, "RETRIEVE_ITEM", &e, now, &r) ==
            GATE_MISSING_EVIDENCE);
@@ -187,7 +188,7 @@ static void decision_tests(void) {
     session_key_t dummy = key_with(plan2(10000, 1000, "DUMMY"), 7);
     assert(action_evidence_init(&e, "RETRIEVE_ITEM", &dummy) == 0);
     assert(action_evidence_record(&e, "HUMAN_PRESENCE", "DUMMY", &hp) == -1);
-    assert(action_evidence_record(&e, "PROXIMITY", "UWB", &co) == 0);
+    assert(action_evidence_record(&e, "PROXIMITY", "UWB", &prox) == 0);
     assert(action_gate_evaluate(&dummy, "RETRIEVE_ITEM", &e, now, &r) ==
            GATE_MISSING_EVIDENCE);
 
@@ -201,23 +202,23 @@ static void decision_tests(void) {
     /* A malformed plan or bound never becomes "no checks". */
     session_key_t broken = key_with(plan1("\"freshness_ms\":0,"), 7);
     assert(action_evidence_init(&e, "RETRIEVE_ITEM", &broken) == 0);
-    assert(action_evidence_record(&e, "PROXIMITY", "UWB", &co) == 0);
+    assert(action_evidence_record(&e, "PROXIMITY", "UWB", &prox) == 0);
     assert(action_gate_evaluate(&broken, "RETRIEVE_ITEM", &e, now, &r) ==
            GATE_INVALID_PLAN);
 
     /* Authorization that expired since the checks also denies. */
     session_key_t expired = k;
     expired.abs_validity = 1;
-    assert(judge(&expired, &co, &hp, now, &r) == GATE_AUTHORIZATION_EXPIRED);
+    assert(judge(&expired, &prox, &hp, now, &r) == GATE_AUTHORIZATION_EXPIRED);
 }
 
 static void context_tests(void) {
     session_key_t k = key_with(plan2(10000, 1000, "CAMERA"), 7);
-    physical_evidence co = passing(T0), hp = passing(T0);
+    physical_evidence prox = passing(T0), hp = passing(T0);
     uint64_t now = T0 + 2000;
     action_evidence e;
     assert(action_evidence_init(&e, "RETRIEVE_ITEM", &k) == 0);
-    assert(action_evidence_record(&e, "PROXIMITY", "UWB", &co) == 0);
+    assert(action_evidence_record(&e, "PROXIMITY", "UWB", &prox) == 0);
     assert(action_evidence_record(&e, "HUMAN_PRESENCE", "CAMERA", &hp) == 0);
     assert(action_gate_evaluate(&k, "RETRIEVE_ITEM", &e, now, NULL) ==
            GATE_ALLOW);
@@ -244,7 +245,7 @@ static void context_tests(void) {
     assert(action_gate_evaluate(&k, "RETRIEVE_ITEM", &e, now, NULL) ==
            GATE_CHECK_FAILED);
     /* Recording again replaces, never accumulates. */
-    assert(action_evidence_record(&e, "PROXIMITY", "UWB", &co) == 0);
+    assert(action_evidence_record(&e, "PROXIMITY", "UWB", &prox) == 0);
     assert(e.count == 2);
     assert(action_gate_evaluate(&k, "RETRIEVE_ITEM", &e, now, NULL) ==
            GATE_ALLOW);
@@ -252,10 +253,10 @@ static void context_tests(void) {
 
 static void run_tests(void) {
     session_key_t k = key_with(plan1("\"freshness_ms\":1000,"), 7);
-    physical_evidence co = passing(T0);
+    physical_evidence prox = passing(T0);
     action_evidence e;
     assert(action_evidence_init(&e, "RETRIEVE_ITEM", &k) == 0);
-    assert(action_evidence_record(&e, "PROXIMITY", "UWB", &co) == 0);
+    assert(action_evidence_record(&e, "PROXIMITY", "UWB", &prox) == 0);
     gate_report r;
 
     /* ALLOW starts the action exactly once, at the gate's own time. */
@@ -281,9 +282,9 @@ static void run_tests(void) {
     /* The real clock: fresh evidence passes, and the clock moves forward. */
     uint64_t a, b;
     assert(freshness_now_us(&a) == 0);
-    co = passing(a);
-    co.collection_completed_us = a;
-    assert(action_evidence_record(&e, "PROXIMITY", "UWB", &co) == 0);
+    prox = passing(a);
+    prox.collection_completed_us = a;
+    assert(action_evidence_record(&e, "PROXIMITY", "UWB", &prox) == 0);
     assert(action_gate_run(&k, "RETRIEVE_ITEM", &e, NULL, start, NULL, &r) ==
            GATE_ALLOW);
     assert(started == 1);

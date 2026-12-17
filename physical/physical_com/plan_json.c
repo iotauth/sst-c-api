@@ -168,14 +168,14 @@ int plan_check(const char* plan, const char* check, const char* method,
     }
     int checks = plan_json_field(j, 0, "verificationPlan");
     if (checks < 0 || j->t[checks].type != '{') return -1;
-    int co = plan_json_field(j, checks, check);
-    if (co == -1 && !is_required) return 0;
-    if (co < 0) return -1;
-    int selected = plan_json_field(j, co, "selectedMethod");
+    int entry = plan_json_field(j, checks, check);
+    if (entry == -1 && !is_required) return 0;
+    if (entry < 0) return -1;
+    int selected = plan_json_field(j, entry, "selectedMethod");
     int m = plan_json_field(j, selected, "method");
     if (m < 0) return -1;
     if (eq(&j->t[m], "DUMMY")) return 0;
-    int top = plan_json_field(j, co, "topology");
+    int top = plan_json_field(j, entry, "topology");
     if (!eq(&j->t[m], method) || top < 0 || !eq(&j->t[top], topology))
         return -1;
     *params = plan_json_field(j, selected, "parameters");
