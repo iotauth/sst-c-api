@@ -1,4 +1,4 @@
-#include "wifi_rssi.h"
+#include "wifi_rssi_device.h"
 
 #include <arpa/inet.h>
 #include <errno.h>

@@ -20,7 +20,7 @@ target_link_libraries(locker sst-physical)
 # error at run time if its hardware is not attached.
 foreach(target robot locker)
   target_sources(${target} PRIVATE ../../physical/uwb_com/uwb_range_device.c
-                                   ../../physical/wifi_com/wifi_rssi.c
+                                   ../../physical/wifi_com/wifi_rssi_device.c
                                    ../../physical/wifi_com/wifi_timing.c)
   target_link_libraries(${target} Threads::Threads)
   # The QR scan helper, run by absolute path from any working directory.

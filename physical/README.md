@@ -182,14 +182,14 @@ The check covers one machine. A full method run needs both endpoints and Auth. `
 
 ## Unit tests
 
-They run with `ctest` when `SST_BUILD_PHYSICAL=ON`, and need no hardware. The protocol tests run both roles over socketpairs with simulated links; `freshness_test` and `wifi_rssi_test` call the code directly, with injected times or a simulated radio.
+They run with `ctest` when `SST_BUILD_PHYSICAL=ON`, and need no hardware. The protocol tests run both roles over socketpairs with simulated links; `freshness_test` and `wifi_rssi_device_test` call the code directly, with injected times or a simulated radio.
 
 | Test | Covers |
 |---|---|
 | `tests/freshness_test.c` | action gate: required checks, evidence age, `DUMMY`, start-once |
 | `tests/hk_test.c` | HK exchange for IR and LiFi: glitched and lost symbols, wrong or expired keys, corrupted control messages, register domain separation |
 | `tests/rssi_check_test.c` | mutual RSSI check and the `timing` plan settings |
-| `tests/wifi_rssi_test.c` | parsing `iw station dump`, and the fresh sampler (only RSSI from a newly received frame) |
+| `tests/wifi_rssi_device_test.c` | parsing `iw station dump`, and the fresh sampler (only RSSI from a newly received frame) |
 | `tests/ultrasonic_echo_test.c` | keyed ultrasound echo |
 | `tests/ble_adv_rssi_test.c` | BLE RSSI check |
 | `tests/uwb_range_test.c`, `tests/uwb_locate_test.c` | UWB ranging and trilateration |

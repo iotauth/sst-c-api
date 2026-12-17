@@ -14,7 +14,7 @@
 #include "../../physical/ultrasonic_com/ultrasonic_echo.h"
 #include "../../physical/uwb_com/uwb_locate.h"
 #include "../../physical/uwb_com/uwb_range_device.h"
-#include "../../physical/wifi_com/wifi_rssi.h"
+#include "../../physical/wifi_com/wifi_rssi_device.h"
 #include "../../physical/wifi_com/wifi_timing.h"
 #include "qr_io.h"
 #ifdef HAVE_BT_TRANSPORT

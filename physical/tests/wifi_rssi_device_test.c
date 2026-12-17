@@ -1,7 +1,7 @@
-/* Portable test for the Wi-Fi RSSI reader (wifi_com/wifi_rssi.h): parsing
- * `iw station dump`, and the fresh sampler over a simulated driver whose
- * cached RSSI changes only when a frame arrives. */
-#include "../wifi_com/wifi_rssi.h"
+/* Portable test for the Wi-Fi RSSI reader (wifi_com/wifi_rssi_device.h):
+ * parsing `iw station dump`, and the fresh sampler over a simulated driver
+ * whose cached RSSI changes only when a frame arrives. */
+#include "../wifi_com/wifi_rssi_device.h"
 
 #include <assert.h>
 #include <stdio.h>
