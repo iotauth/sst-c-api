@@ -26,7 +26,8 @@ static int valid_iface(const char* iface) {
  * files: plain tokens of a valid length only (Auth generates both from
  * [A-Za-z0-9]). */
 static int valid_token(const char* s, size_t min, size_t max) {
-    size_t n = s ? strlen(s) : 0;
+    if (!s) return 0;
+    size_t n = strlen(s);
     return n >= min && n <= max &&
            strspn(s,
                   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
