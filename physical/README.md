@@ -190,6 +190,6 @@ They run with `ctest` when `SST_BUILD_PHYSICAL=ON`, and need no hardware. The pr
 | `tests/hk_test.c` | HK exchange for IR and LiFi: glitched and lost symbols, wrong or expired keys, corrupted control messages, register domain separation |
 | `tests/rssi_check_test.c` | mutual RSSI check and the `timing` plan settings |
 | `tests/wifi_rssi_test.c` | parsing `iw station dump`, and the fresh sampler (only RSSI from a newly received frame) |
-| `ultrasonic_com/ultrasonic_echo_test.c` | keyed ultrasound echo |
-| `bluetooth_com/ble_adv_rssi_test.c` | BLE RSSI check |
-| `uwb_com/uwb_range_test.c`, `uwb_com/uwb_locate_test.c` | UWB ranging and trilateration |
+| `tests/ultrasonic_echo_test.c` | keyed ultrasound echo |
+| `tests/ble_adv_rssi_test.c` | BLE RSSI check |
+| `tests/uwb_range_test.c`, `tests/uwb_locate_test.c` | UWB ranging and trilateration |

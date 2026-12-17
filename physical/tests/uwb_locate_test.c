@@ -2,7 +2,7 @@
  * socketpair, with simulated radios where each anchor responds at a fixed
  * distance from a chosen true tag position. Checks plan parsing, trilateration
  * and protocol logic only, not radio behaviour. */
-#include "uwb_locate.h"
+#include "../uwb_com/uwb_locate.h"
 
 #include <assert.h>
 #include <math.h>

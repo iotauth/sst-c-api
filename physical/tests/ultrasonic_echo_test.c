@@ -1,7 +1,7 @@
 /* Portable test for the mutual acoustic keyed echo: real SST secure messages
  * over a socketpair, with the acoustic link simulated by a datagram
  * socketpair. Checks protocol logic only, not audio timing or real relays. */
-#include "ultrasonic_echo.h"
+#include "../ultrasonic_com/ultrasonic_echo.h"
 
 #include <assert.h>
 #include <poll.h>

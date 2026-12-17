@@ -2,7 +2,7 @@
  * over a socketpair, with a simulated radio pair that ranges only while the
  * peer is responding with the same FiRa parameters. Checks plan parsing and
  * protocol logic only, not radio behaviour. */
-#include "uwb_range.h"
+#include "../uwb_com/uwb_range.h"
 
 #include <assert.h>
 #include <pthread.h>

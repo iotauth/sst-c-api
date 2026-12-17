@@ -2,7 +2,7 @@
  * messages over a socketpair, with a simulated radio pair in which a
  * scanner hears only what the peer is currently advertising. Checks plan
  * parsing, the protocol and its timing evidence, not radio behaviour. */
-#include "ble_adv_rssi.h"
+#include "../bluetooth_com/ble_adv_rssi.h"
 
 #include <assert.h>
 #include <pthread.h>
