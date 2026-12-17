@@ -332,8 +332,8 @@ static int physical_wifi_measure_setup_locker(physical_options* o,
     memset(cfg.password, 0, sizeof(cfg.password));
     SST_print_log("WIFI RSSI: starting measurement AP (ssid=%s) via %s",
                   cfg.ssid, o->wifi_link_script);
-    if (wifi_measure_link_up(o->wifi_link_script, 1, o->wifi_link_minutes,
-                             o->wifi_creds_file)) {
+    if (wifi_measure_link_up(o->wifi_link_script, o->co.wifi_iface, 1,
+                             o->wifi_link_minutes, o->wifi_creds_file)) {
         SST_print_error("WIFI RSSI: failed to start the measurement AP.");
         return -1;
     }
@@ -394,8 +394,8 @@ static int physical_wifi_measure_setup_robot(physical_options* o,
     memset(cfg.password, 0, sizeof(cfg.password));
     SST_print_log("WIFI RSSI: joining measurement AP (ssid=%s) via %s",
                   cfg.ssid, o->wifi_link_script);
-    if (wifi_measure_link_up(o->wifi_link_script, 0, o->wifi_link_minutes,
-                             o->wifi_creds_file)) {
+    if (wifi_measure_link_up(o->wifi_link_script, o->co.wifi_iface, 0,
+                             o->wifi_link_minutes, o->wifi_creds_file)) {
         SST_print_error("WIFI RSSI: failed to join the measurement AP.");
         return -1;
     }

@@ -167,14 +167,19 @@ int wifi_iface_ipv4(const char* iface, char* out, size_t n) {
     return rc;
 }
 
-int wifi_measure_link_up(const char* script, int is_ap, int minutes,
-                         const char* creds_file) {
-    if (!script || !*script || !creds_file || !*creds_file) return -1;
+int wifi_measure_link_up(const char* script, const char* iface, int is_ap,
+                         int minutes, const char* creds_file) {
+    if (!script || !*script || !valid_iface(iface) || !creds_file ||
+        !*creds_file)
+        return -1;
     char mins[16];
     snprintf(mins, sizeof(mins), "%d", minutes);
     pid_t pid = fork();
     if (pid < 0) return -1;
     if (pid == 0) {
+        /* The script brings up the interface named by WIFI_IFACE: the one
+         * this side then listens or connects and samples on. */
+        setenv("WIFI_IFACE", iface, 1);
         /* The SSID/passphrase reach the script through a root-only file, never
          * the command line, so they do not appear in the process table. */
         setenv("WIFI_CREDS_FILE", creds_file, 1);
