@@ -168,8 +168,8 @@ static void plan_tests(void) {
         "\"rounds\":32,\"success_threshold\":0.8000001,\"max_delay_us\":1000",
         "\"rounds\":32,\"success_threshold\":\"0.8\",\"max_delay_us\":1000",
         "\"rounds\":32,\"success_threshold\":0.8,\"max_delay_us\":-1",
-        "\"rounds\":32,\"rounds\":64,\"success_threshold\":0.8,\"max_delay_"
-        "us\":1000",
+        ("\"rounds\":32,\"rounds\":64,\"success_threshold\":0.8,"
+         "\"max_delay_us\":1000"),
         "\"rounds\":32,\"max_delay_us\":1000"};
     for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
         snprintf(plan, sizeof(plan), fmt, bad[i]);

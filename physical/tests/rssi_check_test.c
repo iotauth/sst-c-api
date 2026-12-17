@@ -106,8 +106,8 @@ static void plan_tests(const char* method, const char* other) {
         "{\"min_rssi_dbm\":-60,\"samples\":1001,\"interval_ms\":100}",
         "{\"min_rssi_dbm\":-60,\"samples\":20,\"interval_ms\":1001}",
         "{\"min_rssi_dbm\":\"-60\",\"samples\":20,\"interval_ms\":100}",
-        "{\"min_rssi_dbm\":-60,\"min_rssi_dbm\":-50,\"samples\":20,"
-        "\"interval_ms\":100}",
+        ("{\"min_rssi_dbm\":-60,\"min_rssi_dbm\":-50,\"samples\":20,"
+         "\"interval_ms\":100}"),
     };
     for (unsigned i = 0; i < sizeof(bad) / sizeof(*bad); ++i)
         assert(rssi_plan_config(plan_with(method, bad[i]), method, &c) == -1);
