@@ -113,7 +113,7 @@ int wifi_fresh_sample(wifi_fresh_sampler* s, int8_t* rssi) {
 }
 
 int wifi_rssi_socket_iface(int sock, char* iface, size_t capacity) {
-    struct sockaddr_in local;
+    struct sockaddr_in local = {0};
     socklen_t len = sizeof(local);
     if (getsockname(sock, (struct sockaddr*)&local, &len) ||
         local.sin_family != AF_INET)
@@ -136,7 +136,7 @@ int wifi_rssi_socket_iface(int sock, char* iface, size_t capacity) {
 }
 
 int wifi_rssi_socket_peer(int sock, char* ip, size_t capacity) {
-    struct sockaddr_in peer;
+    struct sockaddr_in peer = {0};
     socklen_t len = sizeof(peer);
     if (getpeername(sock, (struct sockaddr*)&peer, &len) ||
         peer.sin_family != AF_INET ||
