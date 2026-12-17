@@ -12,6 +12,8 @@
 #include <openssl/crypto.h>
 #include <openssl/hmac.h>
 #include <openssl/rand.h>
+#include <poll.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -32,6 +34,8 @@ static const unsigned char BT_LABEL[] = "IoTAuth ble timing v1";
  * reads the RSSI report on the session), so a prover waits this much longer
  * than the receive timeout for its first challenge. */
 #define BT_START_SLACK_MS 15000u
+/* How long to wait for the controller to report a connection update. */
+#define BT_INTERVAL_WAIT_US 5000000u
 
 static int write_all(int fd, const unsigned char* buf, size_t n) {
     size_t off = 0;
@@ -252,8 +256,9 @@ int ble_timing_request_interval(int sock, uint16_t want_units,
         return -1;
     }
 
-    /* Capture LE Meta events on a copy filter so we can read the negotiated
-     * interval from LE Connection Update Complete. */
+    /* Capture Command Status and LE Meta events on a copy filter so we can
+     * see a refused command and read the negotiated interval from LE
+     * Connection Update Complete. */
     struct hci_filter nf, of;
     socklen_t olen = sizeof(of);
     if (getsockopt(dd, SOL_HCI, HCI_FILTER, &of, &olen) < 0) {
@@ -262,6 +267,7 @@ int ble_timing_request_interval(int sock, uint16_t want_units,
     }
     hci_filter_clear(&nf);
     hci_filter_set_ptype(HCI_EVENT_PKT, &nf);
+    hci_filter_set_event(EVT_CMD_STATUS, &nf);
     hci_filter_set_event(EVT_LE_META_EVENT, &nf);
     if (setsockopt(dd, SOL_HCI, HCI_FILTER, &nf, sizeof(nf)) < 0) {
         hci_close_dev(dd);
@@ -270,7 +276,7 @@ int ble_timing_request_interval(int sock, uint16_t want_units,
 
     le_connection_update_cp cp;
     memset(&cp, 0, sizeof(cp));
-    cp.handle = handle;
+    cp.handle = htobs(handle);
     cp.min_interval = htobs(want_units);
     cp.max_interval = htobs(want_units);
     cp.latency = htobs(0);
@@ -284,20 +290,44 @@ int ble_timing_request_interval(int sock, uint16_t want_units,
         goto out;
     }
 
-    /* Wait (bounded) for LE Connection Update Complete for our handle. */
-    for (int tries = 0; tries < 50; ++tries) {
+    /* Wait (bounded) for LE Connection Update Complete for our handle; a
+     * failed Command Status means it will not come. */
+    uint64_t deadline_us;
+    if (freshness_now_us(&deadline_us)) goto out;
+    deadline_us += BT_INTERVAL_WAIT_US;
+    for (;;) {
+        uint64_t now;
+        if (freshness_now_us(&now) || now >= deadline_us) break;
+        struct pollfd p = {.fd = dd, .events = POLLIN};
+        int ready = poll(&p, 1, (int)((deadline_us - now + 999) / 1000));
+        if (ready < 0 && errno != EINTR) break;
+        if (ready <= 0) continue;
         unsigned char buf[HCI_MAX_EVENT_SIZE];
-        struct timeval tv = {.tv_sec = 2};
-        setsockopt(dd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        int n = read(dd, buf, sizeof(buf));
-        if (n < (1 + HCI_EVENT_HDR_SIZE + 1)) {
-            if (n < 0 && (errno == EAGAIN || errno == EINTR)) continue;
+        ssize_t n = read(dd, buf, sizeof(buf));
+        if (n < 0) {
+            if (errno == EAGAIN || errno == EINTR) continue;
             break;
         }
-        /* buf[0]=HCI_EVENT_PKT, [1]=event code, [2]=plen, [3]=LE subevent */
+        /* buf[0]=HCI_EVENT_PKT, [1]=event code, [2]=plen, then the event */
+        if (n < 1 + HCI_EVENT_HDR_SIZE) continue;
         unsigned char* body = buf + (1 + HCI_EVENT_HDR_SIZE);
-        if (buf[1] != EVT_LE_META_EVENT) continue;
-        if (body[0] != EVT_LE_CONN_UPDATE_COMPLETE) continue;
+        ssize_t elen = n - (1 + HCI_EVENT_HDR_SIZE);
+        if (buf[1] == EVT_CMD_STATUS) {
+            evt_cmd_status* cs = (evt_cmd_status*)body;
+            if (elen < EVT_CMD_STATUS_SIZE || !cs->status ||
+                cs->opcode !=
+                    htobs(cmd_opcode_pack(OGF_LE_CTL, OCF_LE_CONN_UPDATE)))
+                continue;
+            fprintf(stderr,
+                    "BLE timing: LE Connection Update failed (status 0x%02x)\n",
+                    cs->status);
+            break;
+        }
+        /* [3]=LE subevent, then its parameters */
+        if (buf[1] != EVT_LE_META_EVENT ||
+            elen < 1 + EVT_LE_CONN_UPDATE_COMPLETE_SIZE ||
+            body[0] != EVT_LE_CONN_UPDATE_COMPLETE)
+            continue;
         evt_le_connection_update_complete* ev =
             (evt_le_connection_update_complete*)(body + 1);
         if (btohs(ev->handle) != handle) continue;

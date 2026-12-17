@@ -68,8 +68,8 @@ int ble_timing_run(int sock, const session_key_t* key, int initiator,
  * 7.5 ms) on the LE link carrying `sock` and reads back the negotiated
  * interval from the LE Connection Update Complete event. Only the central (the
  * side that connected, bt_link_connect) can issue this HCI command.
- * @return 0 with *got_units set, or -1 if it could not be requested or
- * read. */
+ * @return 0 with *got_units set, or -1 if it could not be requested, the
+ * controller refused it, or no result came within 5 s. */
 int ble_timing_request_interval(int sock, uint16_t want_units,
                                 uint16_t* got_units);
 
