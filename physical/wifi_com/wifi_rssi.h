@@ -46,11 +46,13 @@ int wifi_iface_ipv4(const char* iface, char* out, size_t n);
 
 /* Brings the dongle link up on `iface` by running `script ap|sta <minutes>`
  * with WIFI_IFACE=`iface` (the script runs each privileged step with sudo, so
- * the caller needs root or passwordless sudo). The SSID/passphrase are passed
- * to the script through `creds_file` (WIFI_CREDS_FILE), not the command line,
- * so they never appear in the process table. @return 0, or -1. */
+ * the caller needs root or passwordless sudo). `ssid` (1-32 characters) and
+ * `passphrase` (8-63) must be plain tokens of [A-Za-z0-9_-]. They are passed
+ * to the script on a pipe, as the lines SSID=... and PASSPHRASE=... read from
+ * WIFI_CREDS_FILE=/dev/fd/3, so they appear neither in the process table nor
+ * in a file. @return 0, or -1. */
 int wifi_measure_link_up(const char* script, const char* iface, int is_ap,
-                         int minutes, const char* creds_file);
+                         int minutes, const char* ssid, const char* passphrase);
 
 /* Locker: bind a listener to `iface`'s IPv4 and `port`. @return 0 and
  * *listen_fd, or -1. */

@@ -37,9 +37,9 @@ MINUTES="${2:-15}"
 IFACE="${WIFI_IFACE:-wlan1}"
 CHANNEL="${WIFI_CHANNEL:-36}"
 # The SSID and passphrase are never hardcoded: Auth provisions a fresh pair per
-# authorized execution, and the caller passes them in a credentials file
-# (WIFI_CREDS_FILE) holding shell assignments SSID=... and PASSPHRASE=..., kept
-# root-readable only. load_creds() requires them for the ap/sta roles.
+# authorized execution, and the caller passes them through WIFI_CREDS_FILE, the
+# lines SSID=... and PASSPHRASE=... in a file or a pipe (wifi_measure_link_up
+# uses /dev/fd/3). load_creds() requires them for the ap/sta roles.
 SSID=""
 PASSPHRASE=""
 # The link's fixed point-to-point addresses.
@@ -57,8 +57,15 @@ load_creds() {
         echo "No readable WIFI_CREDS_FILE: an Auth-provisioned SSID/password is required." >&2
         exit 1
     fi
-    # shellcheck disable=SC1090
-    . "$WIFI_CREDS_FILE"
+    # Parsed, not sourced, so its content never runs as code. A pipe can be
+    # read only once, which this loop does.
+    local key value
+    while IFS='=' read -r key value; do
+        case "$key" in
+        SSID) SSID="$value" ;;
+        PASSPHRASE) PASSPHRASE="$value" ;;
+        esac
+    done < "$WIFI_CREDS_FILE"
     if [ -z "${SSID:-}" ] || [ -z "${PASSPHRASE:-}" ]; then
         echo "WIFI_CREDS_FILE is missing SSID or PASSPHRASE." >&2
         exit 1

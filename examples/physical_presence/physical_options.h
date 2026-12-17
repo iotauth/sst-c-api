@@ -1,10 +1,8 @@
 #ifndef PHYSICAL_PRESENCE_OPTIONS_H
 #define PHYSICAL_PRESENCE_OPTIONS_H
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <unistd.h>
 
 #include "../../physical/physical_com/freshness.h"
@@ -57,7 +55,6 @@ typedef struct {
         wifi_link_script;     /* path to wifi_com/wifi_link.sh, NULL = off */
     int wifi_link_minutes;    /* link auto-down timer, passed to the script */
     int wifi_measure_port;    /* measurement socket port on the link */
-    char wifi_creds_file[64]; /* temp creds file for the link, "" if none */
     int lifi_tx_gpio, lifi_rx_gpio, lifi_led_active_low;
     /* QR robot--locker discovery: the robot scans the locker's QR with its
      * camera (only if Auth's plan grants it "Camera"); the locker shows its own
@@ -253,43 +250,6 @@ static int physical_wifi_measure_parse(const char* challenge,
     return 0;
 }
 
-/* wifi_link.sh sources the credentials file as root, so only plain tokens of
- * a valid length are written (Auth generates both from [A-Za-z0-9]). */
-static int physical_wifi_token_ok(const char* s, size_t min, size_t max) {
-    size_t n = strlen(s);
-    return n >= min && n <= max &&
-           strspn(s,
-                  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-                  "0123456789_-") == n;
-}
-
-/* Writes a root-only credentials file for wifi_link.sh (SSID/PASSPHRASE), so
- * the passphrase never reaches a command line. @return 0 and the path in
- * out_path, or -1. */
-static int physical_wifi_write_creds(const char* ssid, const char* password,
-                                     char* out_path, size_t n) {
-    if (!physical_wifi_token_ok(ssid, 1, 32) ||
-        !physical_wifi_token_ok(password, 8, 63))
-        return -1;
-    char tmpl[] = "/tmp/wifi_creds.XXXXXX";
-    int fd = mkstemp(tmpl);
-    if (fd < 0) return -1;
-    fchmod(fd, S_IRUSR | S_IWUSR);
-    FILE* f = fdopen(fd, "w");
-    if (!f) {
-        close(fd);
-        unlink(tmpl);
-        return -1;
-    }
-    fprintf(f, "SSID=%s\nPASSPHRASE=%s\n", ssid, password);
-    if (fclose(f)) {
-        unlink(tmpl);
-        return -1;
-    }
-    snprintf(out_path, n, "%s", tmpl);
-    return 0;
-}
-
 /* AP-ready signal over the authenticated SST session (session-bound). */
 #define PHYS_WIFI_READY_PREFIX {'W', 'R', 'D', 'Y'}
 static int physical_wifi_send_ready(SST_session_ctx_t* session) {
@@ -310,7 +270,7 @@ static int physical_wifi_wait_ready(SST_session_ctx_t* session,
 
 /* Locker: after the handshake, start the measurement AP with the Auth-provided
  * credentials, listen, signal the robot, and accept its measurement socket.
- * Sets o->co.wifi_measure_sock and o->wifi_creds_file. @return 0 or -1. */
+ * Sets o->co.wifi_measure_sock. @return 0 or -1. */
 static int physical_wifi_measure_setup_locker(physical_options* o,
                                               SST_session_ctx_t* session) {
     wifi_measure_cfg cfg;
@@ -324,16 +284,12 @@ static int physical_wifi_measure_setup_locker(physical_options* o,
         SST_print_error("WIFI RSSI: no --wifi-link-script to start the AP.");
         return -1;
     }
-    if (physical_wifi_write_creds(cfg.ssid, cfg.password, o->wifi_creds_file,
-                                  sizeof(o->wifi_creds_file))) {
-        SST_print_error("WIFI RSSI: could not stage the AP credentials file.");
-        return -1;
-    }
-    memset(cfg.password, 0, sizeof(cfg.password));
     SST_print_log("WIFI RSSI: starting measurement AP (ssid=%s) via %s",
                   cfg.ssid, o->wifi_link_script);
-    if (wifi_measure_link_up(o->wifi_link_script, o->co.wifi_iface, 1,
-                             o->wifi_link_minutes, o->wifi_creds_file)) {
+    int up = wifi_measure_link_up(o->wifi_link_script, o->co.wifi_iface, 1,
+                                  o->wifi_link_minutes, cfg.ssid, cfg.password);
+    memset(cfg.password, 0, sizeof(cfg.password));
+    if (up) {
         SST_print_error("WIFI RSSI: failed to start the measurement AP.");
         return -1;
     }
@@ -366,8 +322,7 @@ static int physical_wifi_measure_setup_locker(physical_options* o,
 
 /* Robot: after the handshake, wait for the locker's AP-ready signal, join the
  * measurement AP with the Auth-provided credentials, and connect the
- * measurement socket. Sets o->co.wifi_measure_sock and o->wifi_creds_file.
- * @return 0 or -1. */
+ * measurement socket. Sets o->co.wifi_measure_sock. @return 0 or -1. */
 static int physical_wifi_measure_setup_robot(physical_options* o,
                                              SST_session_ctx_t* session) {
     wifi_measure_cfg cfg;
@@ -386,16 +341,12 @@ static int physical_wifi_measure_setup_robot(physical_options* o,
         SST_print_error("WIFI RSSI: no AP-ready signal from the locker.");
         return -1;
     }
-    if (physical_wifi_write_creds(cfg.ssid, cfg.password, o->wifi_creds_file,
-                                  sizeof(o->wifi_creds_file))) {
-        SST_print_error("WIFI RSSI: could not stage the station credentials.");
-        return -1;
-    }
-    memset(cfg.password, 0, sizeof(cfg.password));
     SST_print_log("WIFI RSSI: joining measurement AP (ssid=%s) via %s",
                   cfg.ssid, o->wifi_link_script);
-    if (wifi_measure_link_up(o->wifi_link_script, o->co.wifi_iface, 0,
-                             o->wifi_link_minutes, o->wifi_creds_file)) {
+    int up = wifi_measure_link_up(o->wifi_link_script, o->co.wifi_iface, 0,
+                                  o->wifi_link_minutes, cfg.ssid, cfg.password);
+    memset(cfg.password, 0, sizeof(cfg.password));
+    if (up) {
         SST_print_error("WIFI RSSI: failed to join the measurement AP.");
         return -1;
     }
@@ -413,15 +364,11 @@ static int physical_wifi_measure_setup_robot(physical_options* o,
     return 0;
 }
 
-/* Closes the measurement socket and removes the credentials file. */
+/* Closes the measurement socket. */
 static void physical_wifi_measure_cleanup(physical_options* o) {
     if (o->co.wifi_measure_sock >= 0) {
         close(o->co.wifi_measure_sock);
         o->co.wifi_measure_sock = -1;
-    }
-    if (o->wifi_creds_file[0]) {
-        unlink(o->wifi_creds_file);
-        o->wifi_creds_file[0] = '\0';
     }
 }
 

@@ -21,6 +21,23 @@ static int valid_iface(const char* iface) {
                strlen(iface);
 }
 
+/* The SSID and passphrase end up in hostapd/wpa_supplicant configuration
+ * files: plain tokens of a valid length only (Auth generates both from
+ * [A-Za-z0-9]). */
+static int valid_token(const char* s, size_t min, size_t max) {
+    size_t n = s ? strlen(s) : 0;
+    return n >= min && n <= max &&
+           strspn(s,
+                  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                  "0123456789_-") == n;
+}
+
+/* Clears a secret; volatile, so the stores are not optimized away. */
+static void wipe(char* p, size_t n) {
+    volatile char* v = p;
+    while (n--) *v++ = 0;
+}
+
 int wifi_station_parse(const char* dump, wifi_station_info* out) {
     int stations = 0, have_signal = 0, have_rx = 0, signal = 0;
     unsigned long long rx = 0;
@@ -168,27 +185,49 @@ int wifi_iface_ipv4(const char* iface, char* out, size_t n) {
 }
 
 int wifi_measure_link_up(const char* script, const char* iface, int is_ap,
-                         int minutes, const char* creds_file) {
-    if (!script || !*script || !valid_iface(iface) || !creds_file ||
-        !*creds_file)
+                         int minutes, const char* ssid,
+                         const char* passphrase) {
+    if (!script || !*script || !valid_iface(iface) ||
+        !valid_token(ssid, 1, 32) || !valid_token(passphrase, 8, 63))
         return -1;
-    char mins[16];
+    char mins[16], creds[128];
     snprintf(mins, sizeof(mins), "%d", minutes);
-    pid_t pid = fork();
-    if (pid < 0) return -1;
+    /* The SSID/passphrase reach the script on a pipe (fd 3), never the command
+     * line or a file, so they appear neither in the process table nor on
+     * disk. The two lines fit in the pipe's buffer, so they are written and
+     * the write end closed before the script starts: it reads them up to EOF,
+     * and an early exit cannot leave this side writing to a closed pipe. */
+    int len = snprintf(creds, sizeof(creds), "SSID=%s\nPASSPHRASE=%s\n", ssid,
+                       passphrase);
+    int fds[2], rc = -1;
+    if (pipe(fds)) goto out;
+    int wrote = write(fds[1], creds, (size_t)len) == len;
+    close(fds[1]);
+    pid_t pid = wrote ? fork() : -1;
+    if (pid < 0) {
+        close(fds[0]);
+        goto out;
+    }
     if (pid == 0) {
+        if (fds[0] != 3) {
+            if (dup2(fds[0], 3) < 0) _exit(127);
+            close(fds[0]);
+        }
         /* The script brings up the interface named by WIFI_IFACE: the one
          * this side then listens or connects and samples on. */
         setenv("WIFI_IFACE", iface, 1);
-        /* The SSID/passphrase reach the script through a root-only file, never
-         * the command line, so they do not appear in the process table. */
-        setenv("WIFI_CREDS_FILE", creds_file, 1);
+        setenv("WIFI_CREDS_FILE", "/dev/fd/3", 1);
         execl(script, script, is_ap ? "ap" : "sta", mins, (char*)NULL);
         _exit(127);
     }
+    close(fds[0]);
     int status = 0;
-    if (waitpid(pid, &status, 0) < 0) return -1;
-    return (WIFEXITED(status) && WEXITSTATUS(status) == 0) ? 0 : -1;
+    if (waitpid(pid, &status, 0) == pid && WIFEXITED(status) &&
+        WEXITSTATUS(status) == 0)
+        rc = 0;
+out:
+    wipe(creds, sizeof(creds));
+    return rc;
 }
 
 /* Locker side: bind a listener to `iface`'s IPv4 and port. The interface must
