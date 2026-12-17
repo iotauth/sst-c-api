@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include "../../src/c_common.h"
+#include "../physical_com/freshness.h"
 #include "../physical_com/session_ctl.h"
 
 /* TCP control messages (inside SST secure messages): 'A' 'A' version type.
@@ -36,12 +37,6 @@
      4096u)
 /* Each read waits out at most the peer's capture window plus transfer slack. */
 #define CONTROL_SLACK_MS 30000u
-
-uint64_t ambient_audio_now_us(void) {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
-}
 
 uint64_t ambient_audio_now_realtime_us(void) {
     struct timespec ts;
@@ -347,7 +342,7 @@ int ambient_audio_run(SST_session_ctx_t* session,
         r->failure = AMBIENT_AUDIO_COMPARE_FAILED;
         goto done;
     }
-    r->collection_completed_us = ambient_audio_now_us();
+    if (freshness_now_us(&r->collection_completed_us)) goto done;
     /* Never trust the tool's verdict alone: its score must also be in range
      * and exceed the plan's threshold, as the tool's own rule does. */
     r->accepted =

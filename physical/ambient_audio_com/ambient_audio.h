@@ -94,7 +94,6 @@ typedef struct {
                    int* peer_power_dbfs);
 } ambient_audio_io;
 
-uint64_t ambient_audio_now_us(void);          /* CLOCK_MONOTONIC */
 uint64_t ambient_audio_now_realtime_us(void); /* CLOCK_REALTIME */
 const char* ambient_audio_failure_name(ambient_audio_failure failure);
 int ambient_audio_config_valid(const ambient_audio_config* config);

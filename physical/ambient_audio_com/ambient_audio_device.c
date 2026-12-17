@@ -10,6 +10,7 @@
 #include <time.h>
 
 #include "../../src/c_common.h"
+#include "../physical_com/freshness.h"
 
 /* ALSA capture format, matching the Python tool's expectation. */
 #define AMBIENT_RATE 48000
@@ -43,7 +44,7 @@ static int device_record(void* ctx, uint64_t start_realtime_us,
         .tv_nsec = (long)((start_realtime_us % 1000000u) * 1000u)};
     while (clock_nanosleep(CLOCK_REALTIME, TIMER_ABSTIME, &target, NULL) ==
            EINTR);
-    *observed_not_before_us = ambient_audio_now_us();
+    if (freshness_now_us(observed_not_before_us)) return -1;
     /* -s counts samples, so recording_ms is not rounded to whole seconds. */
     unsigned samples = duration_ms * (AMBIENT_RATE / 1000u);
     char cmd[256];
