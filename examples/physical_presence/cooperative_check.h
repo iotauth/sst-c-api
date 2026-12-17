@@ -154,24 +154,31 @@ static int verify_hk(SST_session_ctx_t* session, int initiator,
 }
 
 /* Auth's plan names both parties; each side checks them against what it
- * already knows before the echo runs. */
+ * already knows before the method runs. @return 1 if they match. */
+static int plan_names_match(const char* method, const char* requester,
+                            const char* target, int initiator,
+                            const cooperative_options* o) {
+    int ok = initiator
+                 ? !strcmp(requester, o->local_name) && o->expected_peer &&
+                       !strcmp(target, o->expected_peer)
+                 : !strcmp(target, o->local_name);
+    if (!ok)
+        SST_print_error(
+            "%s: Auth plan names requester=%s target=%s, which doesn't match "
+            "this %s (%s).",
+            method, requester, target, initiator ? "requester" : "target",
+            o->local_name);
+    return ok;
+}
+
 static int verify_ultrasound_echo(SST_session_ctx_t* session, int initiator,
                                   const cooperative_options* o,
                                   const ultrasonic_echo_config* c,
                                   const ultrasonic_echo_identity* id,
                                   physical_evidence* ev) {
-    int names_ok = initiator ? !strcmp(id->requester, o->local_name) &&
-                                   o->expected_peer &&
-                                   !strcmp(id->target, o->expected_peer)
-                             : !strcmp(id->target, o->local_name);
-    if (!names_ok) {
-        SST_print_error(
-            "Ultrasound echo: Auth plan names requester=%s target=%s, which "
-            "doesn't match this %s (%s).",
-            id->requester, id->target, initiator ? "requester" : "target",
-            o->local_name);
+    if (!plan_names_match("Ultrasound echo", id->requester, id->target,
+                          initiator, o))
         return -1;
-    }
     SST_print_log(
         "ULTRASOUND ECHO: role=%s requester=%s target=%s max_response_us=%u "
         "response_timeout_ms=%u mic=%s spk=%s",
@@ -231,18 +238,9 @@ static int verify_ambient_audio(SST_session_ctx_t* session, int initiator,
                                 const ambient_audio_config* c,
                                 const ambient_audio_identity* id,
                                 physical_evidence* ev) {
-    int names_ok = initiator ? !strcmp(id->requester, o->local_name) &&
-                                   o->expected_peer &&
-                                   !strcmp(id->target, o->expected_peer)
-                             : !strcmp(id->target, o->local_name);
-    if (!names_ok) {
-        SST_print_error(
-            "Ambient audio: Auth plan names requester=%s target=%s, which "
-            "doesn't match this %s (%s).",
-            id->requester, id->target, initiator ? "requester" : "target",
-            o->local_name);
+    if (!plan_names_match("Ambient audio", id->requester, id->target, initiator,
+                          o))
         return -1;
-    }
     SST_print_log(
         "AMBIENT AUDIO: role=%s requester=%s target=%s recording_ms=%u "
         "threshold_milli=%u max_lag_ms=%u min_power_dbfs=%d mic=%s",
