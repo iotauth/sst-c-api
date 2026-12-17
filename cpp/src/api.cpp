@@ -78,15 +78,20 @@ void parse_distribution_key(distribution_key_t& parsed,
 
 // Reads the string value of `key` from Auth's cryptoSpec JSON, e.g. "cipher"
 // in {"cipher":"AES-128-CBC","mac":"SHA256"}.
-// @return false if the key is missing or its value is not a string.
+// @return false if the key is missing.
+// @throws SST_Exception if the value is not a terminated string.
 bool crypto_spec_value(const std::string& spec, const std::string& key,
                        std::string& value) {
     size_t pos = spec.find('"' + key + '"');
     if (pos == std::string::npos) return false;
     pos = spec.find_first_not_of(" \t\r\n:", pos + key.size() + 2);
-    if (pos == std::string::npos || spec[pos] != '"') return false;
-    size_t end = spec.find('"', pos + 1);
-    if (end == std::string::npos) return false;
+    size_t end = pos == std::string::npos || spec[pos] != '"'
+                     ? std::string::npos
+                     : spec.find('"', pos + 1);
+    if (end == std::string::npos) {
+        throw SST_Exception("Invalid " + key + " in Auth's cryptoSpec.",
+                            SST_ErrorCode::Protocol);
+    }
     value = spec.substr(pos + 1, end - pos - 1);
     return true;
 }
@@ -94,7 +99,8 @@ bool crypto_spec_value(const std::string& spec, const std::string& key,
 // Sets a session key's modes from Auth's cryptoSpec, as the C API does. The
 // key always follows Auth: "cipher" names the AES mode (CBC when absent), and
 // "mac" is "SHA256" or "NONE" for no MAC (SHA256 when absent).
-// @throws SST_Exception if the cryptoSpec names an unsupported cipher or MAC.
+// @throws SST_Exception if the cryptoSpec names an unsupported cipher or MAC,
+// or its cipher or MAC is not a string.
 void apply_crypto_spec(const std::string& spec, session_key_t& key) {
     std::string value;
     key.enc_mode = AES_128_CBC;
