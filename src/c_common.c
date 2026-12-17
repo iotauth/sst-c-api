@@ -716,7 +716,7 @@ int parse_json_string_value(const char* json_str, const char* key,
 
     const char* key_pos = strstr(json_str, key_pattern);
     if (key_pos == NULL) {
-        return -1;
+        return 1;
     }
 
     // Move past the key

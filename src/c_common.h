@@ -246,8 +246,8 @@ int check_SECURE_COMM_MSG_type(unsigned char message_type);
 // @param key The key to look for.
 // @param value_buf Buffer to store the extracted string value.
 // @param value_buf_size Size of the value buffer.
-// @return 0 for success, -1 for fail (not found, error, or the value does not
-// fit in value_buf).
+// @return 0 for success, 1 if the key is not found, -1 if the value is not a
+// string, is not terminated, or does not fit in value_buf.
 int parse_json_string_value(const char* json_str, const char* key,
                             char* value_buf, size_t value_buf_size);
 
