@@ -12,13 +12,13 @@
 #include "../../physical/physical_com/rssi_check.h"
 #include "../../physical/physical_com/session_ctl.h"
 #include "../../physical/ultrasonic_com/ultrasonic_echo.h"
-#include "../../physical/uwb_com/uwb_cli_dev.h"
 #include "../../physical/uwb_com/uwb_locate.h"
+#include "../../physical/uwb_com/uwb_range_device.h"
 #include "../../physical/wifi_com/wifi_rssi.h"
 #include "../../physical/wifi_com/wifi_timing.h"
 #include "qr_io.h"
 #ifdef HAVE_BT_TRANSPORT
-#include "../../physical/bluetooth_com/bt_adv_radio.h"
+#include "../../physical/bluetooth_com/ble_adv_rssi_device.h"
 #endif
 #ifdef HAVE_IR_TRANSPORT
 #include "../../physical/ir_com/ir_sst_handshake.h"
@@ -27,7 +27,7 @@
 #include "../../physical/lifi_com/lifi_sst_handshake.h"
 #endif
 #ifdef HAVE_GGWAVE_TRANSPORT
-#include "../../physical/ultrasonic_com/ultrasonic_audio.h"
+#include "../../physical/ultrasonic_com/ultrasonic_echo_device.h"
 #endif
 #ifdef HAVE_AMBIENT_AUDIO
 #include "../../physical/ambient_audio_com/ambient_audio_device.h"
@@ -192,14 +192,14 @@ static int verify_ultrasound_echo(SST_session_ctx_t* session, int initiator,
         return -1;
     }
     /* Opened before the INIT/READY exchange, outside any timed window. */
-    ultrasonic_audio* audio =
-        ultrasonic_audio_open(o->mic_device, o->spk_device);
+    ultrasonic_echo_device* audio =
+        ultrasonic_echo_device_open(o->mic_device, o->spk_device);
     if (!audio) return -1;
     ultrasonic_echo_audio io;
-    ultrasonic_audio_bind(audio, &io);
+    ultrasonic_echo_device_bind(audio, &io);
     ultrasonic_echo_result r;
     int rc = ultrasonic_echo_run(session, c, initiator, &io, &r);
-    ultrasonic_audio_close(audio);
+    ultrasonic_echo_device_close(audio);
     /* Print only after the complete exchange, never inside timed windows. */
     SST_print_log(
         "ULTRASOUND ECHO: verified direction=%u (%s) decoded=%d "
@@ -355,13 +355,13 @@ static int verify_ble_rssi(SST_session_ctx_t* session, int initiator,
             "or bluetooth.");
         return -1;
     }
-    bt_adv_radio* bt = bt_adv_radio_open();
+    ble_adv_rssi_device* bt = ble_adv_rssi_device_open();
     if (!bt) return -1;
     ble_adv_radio radio;
-    bt_adv_radio_bind(bt, &radio);
+    ble_adv_rssi_device_bind(bt, &radio);
     ble_adv_rssi_result r;
     int rc = ble_adv_rssi_run(session, c, initiator, &radio, &r);
-    bt_adv_radio_close(bt);
+    ble_adv_rssi_device_close(bt);
     SST_print_log(
         "BLE RSSI: samples=%u/%u median_rssi_dbm=%.1f min_rssi_dbm=%d local=%s",
         r.samples, c->samples, r.median_rssi_dbm, c->min_rssi_dbm,
@@ -521,13 +521,13 @@ static int verify_uwb(SST_session_ctx_t* session, int initiator,
             "UWB ranging needs the TCP SST session; use --comm_type tcp.");
         return -1;
     }
-    uwb_cli* cli = uwb_cli_open(o->uwb_device);
+    uwb_range_device* cli = uwb_range_device_open(o->uwb_device);
     if (!cli) return -1;
     uwb_range_radio radio;
-    uwb_cli_bind(cli, &radio);
+    uwb_range_device_bind(cli, &radio);
     uwb_range_result r;
     int rc = uwb_range_run(session, c, initiator, &radio, &r);
-    uwb_cli_close(cli);
+    uwb_range_device_close(cli);
     SST_print_log(
         "UWB RANGE: samples=%u/%u median_cm=%d max_distance_cm=%u local=%s",
         r.samples, c->samples, r.median_cm, c->max_distance_cm,
@@ -561,12 +561,12 @@ static int verify_uwb_position(SST_session_ctx_t* session, int initiator,
     uwb_locate_result r;
     int rc;
     if (initiator) {
-        uwb_cli* cli = uwb_cli_open(o->uwb_device);
+        uwb_range_device* cli = uwb_range_device_open(o->uwb_device);
         if (!cli) return -1;
         uwb_range_radio radio;
-        uwb_cli_bind(cli, &radio);
+        uwb_range_device_bind(cli, &radio);
         rc = uwb_locate_run_tag(session, c, &radio, &r);
-        uwb_cli_close(cli);
+        uwb_range_device_close(cli);
     } else {
         if (o->uwb_anchor_count != c->n_anchors) {
             SST_print_error(
@@ -575,21 +575,21 @@ static int verify_uwb_position(SST_session_ctx_t* session, int initiator,
                 c->n_anchors, o->uwb_anchor_count);
             return -1;
         }
-        uwb_cli* cli[UWB_LOCATE_MAX_ANCHORS] = {0};
+        uwb_range_device* cli[UWB_LOCATE_MAX_ANCHORS] = {0};
         const uwb_range_radio* radios[UWB_LOCATE_MAX_ANCHORS];
         static uwb_range_radio radio[UWB_LOCATE_MAX_ANCHORS];
         int opened = 0, ok = 1;
         for (; opened < c->n_anchors; ++opened) {
-            cli[opened] = uwb_cli_open(o->uwb_anchor_devices[opened]);
+            cli[opened] = uwb_range_device_open(o->uwb_anchor_devices[opened]);
             if (!cli[opened]) {
                 ok = 0;
                 break;
             }
-            uwb_cli_bind(cli[opened], &radio[opened]);
+            uwb_range_device_bind(cli[opened], &radio[opened]);
             radios[opened] = &radio[opened];
         }
         rc = ok ? uwb_locate_run_anchors(session, c, radios, &r) : -1;
-        for (int i = 0; i < opened; ++i) uwb_cli_close(cli[i]);
+        for (int i = 0; i < opened; ++i) uwb_range_device_close(cli[i]);
         if (!ok) return -1;
     }
     SST_print_log(

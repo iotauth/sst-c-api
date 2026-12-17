@@ -8,11 +8,11 @@
  * manufacturer-specific data, and passive scanning that reports each
  * received advertising packet carrying it with that packet's RSSI. Works
  * alongside an LE connection on the same controller (Raspberry Pi 4). */
-typedef struct bt_adv_radio bt_adv_radio;
+typedef struct ble_adv_rssi_device ble_adv_rssi_device;
 
-bt_adv_radio* bt_adv_radio_open(void);
-void bt_adv_radio_bind(bt_adv_radio* radio, ble_adv_radio* out);
+ble_adv_rssi_device* ble_adv_rssi_device_open(void);
+void ble_adv_rssi_device_bind(ble_adv_rssi_device* radio, ble_adv_radio* out);
 /* Stops any advertising or scanning it started. */
-void bt_adv_radio_close(bt_adv_radio* radio);
+void ble_adv_rssi_device_close(ble_adv_rssi_device* radio);
 
 #endif

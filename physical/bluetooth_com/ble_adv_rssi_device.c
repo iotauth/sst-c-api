@@ -1,5 +1,5 @@
-/* BLE advertising/scanning radio over raw HCI; see bt_adv_radio.h. */
-#include "bt_adv_radio.h"
+/* BLE advertising/scanning radio over raw HCI; see ble_adv_rssi_device.h. */
+#include "ble_adv_rssi_device.h"
 
 #include <bluetooth/bluetooth.h>
 #include <bluetooth/hci.h>
@@ -22,7 +22,7 @@
  * Bluetooth SIG's ID reserved for testing) | tag. */
 #define AD_SIZE (4 + BLE_ADV_RSSI_TAG_SIZE)
 
-struct bt_adv_radio {
+struct ble_adv_rssi_device {
     int dd;
     int advertising, scanning;
     struct hci_filter scan_filter;
@@ -49,7 +49,7 @@ static void ad_bytes(const unsigned char* tag, uint8_t* ad) {
 }
 
 static int stop_advertising(void* ctx) {
-    bt_adv_radio* r = ctx;
+    ble_adv_rssi_device* r = ctx;
     le_set_advertise_enable_cp off = {0};
     int rc = le_cmd(r->dd, OCF_LE_SET_ADVERTISE_ENABLE, &off, sizeof(off));
     int was = r->advertising;
@@ -58,7 +58,7 @@ static int stop_advertising(void* ctx) {
 }
 
 static int advertise(void* ctx, const unsigned char* tag) {
-    bt_adv_radio* r = ctx;
+    ble_adv_rssi_device* r = ctx;
     /* Parameters and data change only while advertising is off; it may
      * already be off ("command disallowed"). */
     stop_advertising(r);
@@ -84,7 +84,7 @@ static int advertise(void* ctx, const unsigned char* tag) {
 }
 
 static int scan_stop(void* ctx) {
-    bt_adv_radio* r = ctx;
+    ble_adv_rssi_device* r = ctx;
     le_set_scan_enable_cp off = {0, 0};
     int rc = le_cmd(r->dd, OCF_LE_SET_SCAN_ENABLE, &off, sizeof(off));
     int was = r->scanning;
@@ -93,7 +93,7 @@ static int scan_stop(void* ctx) {
 }
 
 static int scan_begin(void* ctx) {
-    bt_adv_radio* r = ctx;
+    ble_adv_rssi_device* r = ctx;
     scan_stop(r); /* may already be off */
     le_set_scan_parameters_cp sp;
     memset(&sp, 0, sizeof(sp));
@@ -147,7 +147,7 @@ static int find_tag(const uint8_t* buf, int len, const unsigned char* tag,
 
 static int scan_next(void* ctx, const unsigned char* tag, uint64_t deadline_us,
                      int8_t* rssi) {
-    bt_adv_radio* r = ctx;
+    ble_adv_rssi_device* r = ctx;
     for (;;) {
         uint64_t now;
         if (freshness_now_us(&now)) return -1;
@@ -167,14 +167,14 @@ static int scan_next(void* ctx, const unsigned char* tag, uint64_t deadline_us,
     }
 }
 
-bt_adv_radio* bt_adv_radio_open(void) {
+ble_adv_rssi_device* ble_adv_rssi_device_open(void) {
     int dev = hci_get_route(NULL);
     int dd = dev < 0 ? -1 : hci_open_dev(dev);
     if (dd < 0) {
         perror("Bluetooth: no usable HCI device (is it unblocked and up?)");
         return NULL;
     }
-    bt_adv_radio* r = calloc(1, sizeof(*r));
+    ble_adv_rssi_device* r = calloc(1, sizeof(*r));
     if (!r) {
         hci_close_dev(dd);
         return NULL;
@@ -186,7 +186,7 @@ bt_adv_radio* bt_adv_radio_open(void) {
     return r;
 }
 
-void bt_adv_radio_bind(bt_adv_radio* r, ble_adv_radio* out) {
+void ble_adv_rssi_device_bind(ble_adv_rssi_device* r, ble_adv_radio* out) {
     out->ctx = r;
     out->advertise = advertise;
     out->stop_advertising = stop_advertising;
@@ -195,7 +195,7 @@ void bt_adv_radio_bind(bt_adv_radio* r, ble_adv_radio* out) {
     out->scan_stop = scan_stop;
 }
 
-void bt_adv_radio_close(bt_adv_radio* r) {
+void ble_adv_rssi_device_close(ble_adv_rssi_device* r) {
     if (!r) return;
     if (r->advertising) stop_advertising(r);
     if (r->scanning) scan_stop(r);

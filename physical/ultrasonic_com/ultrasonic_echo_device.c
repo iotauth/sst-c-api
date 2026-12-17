@@ -1,4 +1,4 @@
-#include "ultrasonic_audio.h"
+#include "ultrasonic_echo_device.h"
 
 #include <alsa/asoundlib.h>
 #include <stdlib.h>
@@ -17,7 +17,7 @@
 #define FRAMES_PER_READ 1024
 #define WARMUP_MS 300
 
-struct ultrasonic_audio {
+struct ultrasonic_echo_device {
     snd_pcm_t* mic;
     snd_pcm_t* spk;
     ggwave_Instance gg;
@@ -57,7 +57,7 @@ static snd_pcm_t* open_pcm(const char* device, snd_pcm_stream_t stream) {
     return h;
 }
 
-void ultrasonic_audio_close(ultrasonic_audio* a) {
+void ultrasonic_echo_device_close(ultrasonic_echo_device* a) {
     if (!a) return;
     if (a->gg >= 0) ggwave_free(a->gg);
     if (a->mic) snd_pcm_close(a->mic);
@@ -65,9 +65,9 @@ void ultrasonic_audio_close(ultrasonic_audio* a) {
     free(a);
 }
 
-ultrasonic_audio* ultrasonic_audio_open(const char* mic_device,
-                                        const char* spk_device) {
-    ultrasonic_audio* a = calloc(1, sizeof(*a));
+ultrasonic_echo_device* ultrasonic_echo_device_open(const char* mic_device,
+                                                    const char* spk_device) {
+    ultrasonic_echo_device* a = calloc(1, sizeof(*a));
     if (!a) return NULL;
     a->gg = -1;
     /* ggwave otherwise prints progress to stdout while decoding, i.e.
@@ -80,7 +80,7 @@ ultrasonic_audio* ultrasonic_audio_open(const char* mic_device,
     a->gg = new_instance();
     if (!a->mic || !a->spk || a->gg < 0) {
         if (a->gg < 0) SST_print_error("ggwave: cannot create an instance.");
-        ultrasonic_audio_close(a);
+        ultrasonic_echo_device_close(a);
         return NULL;
     }
     /* The first playback after opening the USB speaker loses its start,
@@ -90,7 +90,7 @@ ultrasonic_audio* ultrasonic_audio_open(const char* mic_device,
     if (play(a->spk, silence,
              (snd_pcm_sframes_t)(sizeof(silence) / sizeof(silence[0])))) {
         SST_print_error("ALSA: speaker warm-up playback failed.");
-        ultrasonic_audio_close(a);
+        ultrasonic_echo_device_close(a);
         return NULL;
     }
     return a;
@@ -99,7 +99,7 @@ ultrasonic_audio* ultrasonic_audio_open(const char* mic_device,
 /* A fresh decoder and an emptied, running capture stream: nothing played
  * or heard before this point can be decoded afterwards. */
 static int rx_begin(void* ctx) {
-    ultrasonic_audio* a = ctx;
+    ultrasonic_echo_device* a = ctx;
     ggwave_free(a->gg);
     a->gg = new_instance();
     if (a->gg < 0) return -1;
@@ -110,7 +110,7 @@ static int rx_begin(void* ctx) {
 
 static int rx_until(void* ctx, unsigned char* buf, unsigned capacity,
                     uint64_t deadline_us) {
-    ultrasonic_audio* a = ctx;
+    ultrasonic_echo_device* a = ctx;
     int16_t frames[FRAMES_PER_READ];
     unsigned char decoded[256]; /* above ggwave's 140-byte payload cap */
     while (ultrasonic_echo_now_us() < deadline_us) {
@@ -158,7 +158,7 @@ static int play(snd_pcm_t* spk, const int16_t* p, snd_pcm_sframes_t left) {
 }
 
 static int tx(void* ctx, const unsigned char* buf, unsigned len) {
-    ultrasonic_audio* a = ctx;
+    ultrasonic_echo_device* a = ctx;
     int size = ggwave_encode(a->gg, buf, (int)len, PROTOCOL, VOLUME, NULL, 1);
     if (size <= 0) return -1;
     char* wave = malloc((size_t)size);
@@ -171,7 +171,8 @@ static int tx(void* ctx, const unsigned char* buf, unsigned len) {
     return rc;
 }
 
-void ultrasonic_audio_bind(ultrasonic_audio* a, ultrasonic_echo_audio* io) {
+void ultrasonic_echo_device_bind(ultrasonic_echo_device* a,
+                                 ultrasonic_echo_audio* io) {
     io->ctx = a;
     io->rx_begin = rx_begin;
     io->rx_until = rx_until;

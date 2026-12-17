@@ -19,7 +19,7 @@ target_link_libraries(locker sst-physical)
 # (iw over the dongle link): POSIX only, so always built; each reports an
 # error at run time if its hardware is not attached.
 foreach(target robot locker)
-  target_sources(${target} PRIVATE ../../physical/uwb_com/uwb_cli_dev.c
+  target_sources(${target} PRIVATE ../../physical/uwb_com/uwb_range_device.c
                                    ../../physical/wifi_com/wifi_rssi.c
                                    ../../physical/wifi_com/wifi_timing.c)
   target_link_libraries(${target} Threads::Threads)
@@ -43,7 +43,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND ASOUND_LIB AND EXISTS ${GGWAVE_SRC_DIR
     # The handshake transport, plus the acoustic I/O for the PROXIMITY
     # keyed echo (whose protocol logic lives in sst-physical).
     target_sources(${target} PRIVATE ../../physical/ultrasonic_com/ggwave_sst_handshake.c
-                                     ../../physical/ultrasonic_com/ultrasonic_audio.c)
+                                     ../../physical/ultrasonic_com/ultrasonic_echo_device.c)
     target_compile_definitions(${target} PRIVATE HAVE_GGWAVE_TRANSPORT)
     target_link_libraries(${target} ${ASOUND_LIB} ggwave)
   endforeach()
@@ -108,7 +108,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND BLUETOOTH_LIB AND BLUETOOTH_INCLUDE)
   foreach(target robot locker)
     target_sources(${target} PRIVATE ../../physical/bluetooth_com/bt_link.c
                                      ../../physical/bluetooth_com/bt_sst_handshake.c
-                                     ../../physical/bluetooth_com/bt_adv_radio.c
+                                     ../../physical/bluetooth_com/ble_adv_rssi_device.c
                                      ../../physical/bluetooth_com/ble_timing.c)
     target_compile_definitions(${target} PRIVATE HAVE_BT_TRANSPORT)
     target_link_libraries(${target} ${BLUETOOTH_LIB})
