@@ -23,6 +23,9 @@ foreach(target robot locker)
                                    ../../physical/wifi_com/wifi_rssi.c
                                    ../../physical/wifi_com/wifi_timing.c)
   target_link_libraries(${target} Threads::Threads)
+  # The QR scan helper, run by absolute path from any working directory.
+  target_compile_definitions(${target} PRIVATE
+    QR_STREAM_SCAN="${CMAKE_CURRENT_SOURCE_DIR}/qr_stream_scan.py")
 endforeach()
 
 # Optional ggwave/ALSA-based ultrasound handshake transport (Linux only, and

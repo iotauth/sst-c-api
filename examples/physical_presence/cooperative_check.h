@@ -622,6 +622,9 @@ static int verify_uwb_position(SST_session_ctx_t* session, int initiator,
 #define PHYS_QR_PREFIX {'Q', 'R', 'C'}
 #define PHYS_QR_VERDICT_PREFIX {'Q', 'R', 'V'}
 #define PHYS_QR_HEX_LEN 16 /* 8 random bytes, hex-encoded */
+#ifndef QR_STREAM_SCAN     /* set by CMakeLists.txt */
+#define QR_STREAM_SCAN "../qr_stream_scan.py"
+#endif
 /* How much longer than the scan timeout the locker waits for the verdict:
  * the robot's camera start-up and shutdown. */
 #define PHYS_QR_VERDICT_SLACK_MS 10000
@@ -701,13 +704,12 @@ static int verify_qr(SST_session_ctx_t* session, int initiator,
     char scanned[128] = {0};
     /* qr_stream_scan.py keeps one camera stream running and decodes its
      * frames until the code equals the nonce or the plan's timeout expires,
-     * so the camera does not restart for each attempt. The helper lives
-     * beside this entity (cwd is .../physical_presence/build). */
-    char cmd[256];
-    snprintf(cmd, sizeof(cmd), "python3 ../qr_stream_scan.py %s %u 2>/dev/null",
-             expected, timeout_ms);
+     * so the camera does not restart for each attempt. */
+    char cmd[512];
+    int len = snprintf(cmd, sizeof(cmd), "python3 '%s' %s %u 2>/dev/null",
+                       QR_STREAM_SCAN, expected, timeout_ms);
     int match = 0, scan_rc = -1;
-    FILE* sp = popen(cmd, "r");
+    FILE* sp = len > 0 && (size_t)len < sizeof(cmd) ? popen(cmd, "r") : NULL;
     if (sp) {
         size_t got = fread(scanned, 1, sizeof(scanned) - 1, sp);
         scanned[got] = '\0';
