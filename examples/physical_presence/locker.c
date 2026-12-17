@@ -67,6 +67,14 @@ static int accept_tcp_connection(int port, int* serv_sock) {
     return clnt_sock;
 }
 
+// True when the key's plan names `action` as the action it was issued for.
+// Auth adds the action to the plan of every action request.
+static int plan_names_action(const char* plan, const char* action) {
+    plan_json j;
+    return plan_json_parse(plan, &j) == 0 &&
+           plan_json_is(&j, plan_json_field(&j, 0, "action"), action);
+}
+
 int main(int argc, char* argv[]) {
     const int PORT_NUM = 21100;
     physical_options opts;
@@ -173,6 +181,14 @@ int main(int argc, char* argv[]) {
             "Unknown --comm_type '%s'. Expected tcp, wifi, ir, lifi, "
             "ultrasound, or bluetooth.",
             comm_type);
+    }
+
+    // The robot may name this locker as the target of any action its policy
+    // allows, so open only for a key issued for RETRIEVE_ITEM.
+    if (!plan_names_action(session_ctx->s_key.challenge, "RETRIEVE_ITEM")) {
+        SST_print_error_exit(
+            "LOCKER_OPEN denied: the session key was not issued for "
+            "RETRIEVE_ITEM.");
     }
 
     // The plan is the requester's operation plan, carried by the session
