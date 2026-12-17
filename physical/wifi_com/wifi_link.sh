@@ -1,22 +1,24 @@
 #!/bin/bash
 
 # ==============================================================================
-# Brings a direct Wi-Fi link between two Raspberry Pis up or down on a USB
-# Wi-Fi dongle (TP-Link Archer T2U Nano, rtw88_8821au), leaving the on-board
-# wlan0 -- which carries SSH/Tailscale -- alone:
+# Brings a direct Wi-Fi link between two hosts up or down on a Wi-Fi interface
+# set aside for it (WIFI_IFACE, e.g. a USB dongle), leaving the interface that
+# carries the host's own connection alone:
 #
-#   ./wifi_link.sh ap  [MINUTES]   # this Pi opens AP "iotauth-wifi" on the
-#                                  # dongle, 192.168.77.1
-#   ./wifi_link.sh sta [MINUTES]   # this Pi joins it on its dongle,
+#   ./wifi_link.sh ap  [MINUTES]   # opens an AP with the provisioned SSID on
+#                                  # WIFI_IFACE, 192.168.77.1
+#   ./wifi_link.sh sta [MINUTES]   # joins that AP on WIFI_IFACE,
 #                                  # 192.168.77.2
-#   ./wifi_link.sh down            # takes the link down and hands the dongle
-#                                  # back to NetworkManager
+#   ./wifi_link.sh down            # takes the link down and hands the
+#                                  # interface back to NetworkManager
 #
-# The dongle is its own radio, so the channel is fixed (WIFI_CHANNEL, default
-# 36) instead of following wlan0's campus AP. The link gets no gateway, so no
-# other traffic is routed over it. Every "up" first arms a systemd timer that
-# runs "down" after MINUTES (default 15), so a link that misbehaves is
-# removed even if this Pi becomes unreachable.
+# The interface is its own radio, so the channel is fixed (WIFI_CHANNEL,
+# default 36) instead of following the host's other connections. The link
+# uses fixed addresses (192.168.77.1 for the AP, 192.168.77.2 for the station)
+# and gets no gateway, so no other traffic is routed over it. wlan0 is
+# refused, since it usually carries the host's own connection. Every "up"
+# first arms a systemd timer that runs "down" after MINUTES (default 15), so
+# a link that misbehaves is removed even if this host becomes unreachable.
 #
 # The AP uses the system's regulatory domain as is: setting country_code in
 # hostapd.conf when the domain already matches makes hostapd wait forever in
@@ -24,7 +26,8 @@
 # station can authenticate).
 #
 # Requires sudo; "ap" requires hostapd (apt-get install hostapd).
-# Environment: WIFI_IFACE (default wlan1), WIFI_CHANNEL (default 36).
+# Environment: WIFI_IFACE (default wlan1), WIFI_CHANNEL (default 36),
+# WIFI_CREDS_FILE (the SSID and passphrase; required for ap and sta).
 # ==============================================================================
 
 set -e
@@ -39,6 +42,7 @@ CHANNEL="${WIFI_CHANNEL:-36}"
 # root-readable only. load_creds() requires them for the ap/sta roles.
 SSID=""
 PASSPHRASE=""
+# The link's fixed point-to-point addresses.
 AP_ADDR="192.168.77.1/24"
 STA_ADDR="192.168.77.2/24"
 RUN_DIR="/run/iotauth-wifi-link"
@@ -88,10 +92,10 @@ down() {
     echo "Wi-Fi link removed."
 }
 
-# Takes the dongle from NetworkManager and arms the revert.
+# Takes the interface from NetworkManager and arms the revert.
 prepare() {
     if [ "$IFACE" = wlan0 ]; then
-        echo "Refusing to use wlan0: it carries this Pi's own connection."
+        echo "Refusing to use wlan0: it usually carries this host's own connection."
         exit 1
     fi
     if ! $IW dev "$IFACE" info > /dev/null 2>&1; then
