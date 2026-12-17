@@ -147,7 +147,8 @@ build_all() {
         need "cmake not found" "sudo apt-get install -y build-essential cmake libssl-dev"
         return
     fi
-    if ! cmake -S "$EXAMPLE" -B "$BUILD" "${openssl[@]}" >"$BUILD/configure.log" 2>&1; then
+    # ${a[@]+...}: bash before 4.4 treats an empty array as unset under set -u.
+    if ! cmake -S "$EXAMPLE" -B "$BUILD" ${openssl[@]+"${openssl[@]}"} >"$BUILD/configure.log" 2>&1; then
         need "configure failed; last lines of $BUILD/configure.log:" \
             "sudo apt-get install -y build-essential cmake libssl-dev"
         tail -5 "$BUILD/configure.log" | sed 's/^/         /'
