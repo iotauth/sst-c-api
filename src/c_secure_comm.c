@@ -239,10 +239,9 @@ static int update_enc_mode_and_hmac_mode_to_session_key(
     }
     // A challenge that is present but unreadable must not be dropped: an
     // empty challenge means "no required checks" to the action gate.
-    if (strstr((const char*)crypto_spec, "\"challenge\"") != NULL &&
-        parse_json_string_value((const char*)crypto_spec, "challenge",
+    if (parse_json_string_value((const char*)crypto_spec, "challenge",
                                 s_key->challenge,
-                                sizeof(s_key->challenge)) != 0) {
+                                sizeof(s_key->challenge)) < 0) {
         SST_print_error(
             "Malformed or oversized verification plan in cryptoSpec.");
         return -1;
