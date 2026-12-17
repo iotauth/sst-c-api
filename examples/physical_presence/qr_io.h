@@ -26,8 +26,19 @@ static int plan_grants_capability(const char* challenge, const char* role,
     return strstr(role_obj, quoted) != NULL;
 }
 
-/* Captures one frame and decodes a QR, writing the payload to `out`. Retries a
- * few times, since a single frame can miss. @return 0 on success, -1 on error.
+/* True when `s` is a non-empty entity name shorter than `capacity` made only of
+ * characters safe in a shell argument and in a JSON string. */
+static int qr_is_entity_name(const char* s, size_t capacity) {
+    size_t n = s ? strlen(s) : 0;
+    return n > 0 && n < capacity &&
+           strspn(s,
+                  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                  "0123456789._-") == n;
+}
+
+/* Captures one frame and decodes a QR holding an entity name, writing it to
+ * `out` (capacity `n`). Retries a few times, since a single frame can miss.
+ * @return 0 on success, -1 on error or when the code is not an entity name.
  */
 static int qr_scan_entity_id(char* out, size_t n) {
     for (int attempt = 1; attempt <= 3; ++attempt) {
@@ -45,9 +56,13 @@ static int qr_scan_entity_id(char* out, size_t n) {
         pclose(p);
         if (got) {
             buf[strcspn(buf, "\r\n")] = '\0';
-            if (buf[0]) {
+            if (qr_is_entity_name(buf, n)) {
                 snprintf(out, n, "%s", buf);
                 return 0;
+            }
+            if (buf[0]) {
+                SST_print_error("QR scan: the code is not an entity name.");
+                return -1;
             }
         }
         SST_print_log("QR scan: no code decoded (attempt %d/3); retrying.",
@@ -64,10 +79,7 @@ static int qr_display_entity_id(const char* id) {
     /* Entity names are controlled config values (e.g. net1.locker1); still,
      * keep this to simple identifier characters so it is safe inside the shell.
      */
-    if (!id || id[0] == '\0' ||
-        strspn(id,
-               "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-               "0123456789._-") != strlen(id)) {
+    if (!qr_is_entity_name(id, MAX_ENTITY_NAME_LENGTH + 1)) {
         SST_print_error("QR display: refusing to render unexpected id '%s'.",
                         id ? id : "(null)");
         return -1;
