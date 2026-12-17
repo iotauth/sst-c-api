@@ -26,7 +26,6 @@ typedef struct endpoint {
     SST_session_ctx_t session;
     ble_adv_rssi_config config;
     air* air;
-    struct endpoint* peer;
     int initiator, rc;
     int8_t heard_as;             /* RSSI the peer measures of this side */
     int wrong_key;               /* advertises tags under another key */
@@ -121,7 +120,6 @@ static void init(endpoint e[2]) {
         e[i].initiator = i == 0;
         e[i].config = (ble_adv_rssi_config){-60, 5, 300};
         e[i].air = &shared_air;
-        e[i].peer = &e[1 - i];
         e[i].heard_as = -30;
     }
 }
