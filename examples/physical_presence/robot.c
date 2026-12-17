@@ -21,6 +21,194 @@
 #include "../../physical/bluetooth_com/bt_sst_handshake.h"
 #endif
 
+/* True when Auth's plan grants `role` ("requester"/"target") the sensor `cap`,
+ * read from the plan's effectiveCapabilities. This is how the robot confirms
+ * Auth actually assigned it a camera before scanning. */
+static int plan_grants_capability(const char* challenge, const char* role,
+                                  const char* cap) {
+    plan_json j;
+    if (plan_json_parse(challenge, &j)) return 0;
+    int caps = plan_json_field(&j, 0, "effectiveCapabilities");
+    int sensors =
+        plan_json_field(&j, plan_json_field(&j, caps, role), "sensors");
+    if (sensors < 0 || j.t[sensors].type != '[') return 0;
+    for (int i = sensors + 1; i < j.t[sensors].next; i = j.t[i].next)
+        if (plan_json_is(&j, i, cap)) return 1;
+    return 0;
+}
+
+/* Captures one frame and decodes a QR holding an entity name, writing it to
+ * `out` (capacity `n`). Retries a few times, since a single frame can miss.
+ * @return 0 on success, -1 on error or when the code is not an entity name.
+ */
+static int qr_scan_entity_id(char* out, size_t n) {
+    char image[256], cmd[512];
+    if (qr_temp_file("robot_qr", ".jpg", image, sizeof(image))) {
+        SST_print_error("QR scan: could not create the image file.");
+        return -1;
+    }
+    int rc = -1;
+    for (int attempt = 1; attempt <= 3 && rc < 0; ++attempt) {
+        snprintf(cmd, sizeof(cmd),
+                 "rpicam-jpeg -o '%s' -t 1500 --width 1640 --height 1232 "
+                 "--nopreview >/dev/null 2>&1",
+                 image);
+        if (system(cmd) != 0) {
+            SST_print_error("QR scan: camera capture failed (attempt %d/3).",
+                            attempt);
+            continue;
+        }
+        snprintf(cmd, sizeof(cmd), "zbarimg --quiet --raw '%s' 2>/dev/null",
+                 image);
+        FILE* p = popen(cmd, "r");
+        if (!p) break;
+        char buf[128] = {0};
+        char* got = fgets(buf, sizeof(buf), p);
+        pclose(p);
+        if (got) {
+            buf[strcspn(buf, "\r\n")] = '\0';
+            if (qr_is_entity_name(buf, n)) {
+                snprintf(out, n, "%s", buf);
+                rc = 0;
+                continue;
+            }
+            if (buf[0]) {
+                SST_print_error("QR scan: the code is not an entity name.");
+                break;
+            }
+        }
+        SST_print_log("QR scan: no code decoded (attempt %d/3); retrying.",
+                      attempt);
+    }
+    unlink(image);
+    return rc;
+}
+
+static int physical_wifi_wait_ready(SST_session_ctx_t* session,
+                                    unsigned timeout_ms) {
+    static const unsigned char prefix[] = PHYS_WIFI_READY_PREFIX;
+    unsigned char msg[sizeof(prefix)];
+    session_ctl_timeout saved;
+    if (session_ctl_timeout_set(session->sock, timeout_ms, &saved)) return -1;
+    int rc = session_ctl_recv(session, prefix, sizeof(prefix), msg, sizeof(msg),
+                              "wifi ready");
+    session_ctl_timeout_restore(session->sock, &saved);
+    return rc;
+}
+
+/* Robot: after the handshake, wait for the locker's AP-ready signal, join the
+ * measurement AP with the Auth-provided credentials, and connect the
+ * measurement socket. Sets o->co.wifi_measure_sock. @return 0 or -1. */
+static int physical_wifi_measure_setup_robot(physical_options* o,
+                                             SST_session_ctx_t* session) {
+    wifi_measure_cfg cfg;
+    if (physical_wifi_measure_parse(session->s_key.challenge, o->wifi_peer,
+                                    o->wifi_measure_port, &cfg)) {
+        SST_print_error(
+            "WIFI RSSI: plan has no measurement Wi-Fi credentials.");
+        return -1;
+    }
+    if (!o->wifi_link_script) {
+        SST_print_error("WIFI RSSI: no --wifi-link-script to join the AP.");
+        return -1;
+    }
+    SST_print_log("WIFI RSSI: waiting for the locker's AP-ready signal.");
+    if (physical_wifi_wait_ready(session, PHYS_MEASURE_LINK_WAIT_MS)) {
+        SST_print_error("WIFI RSSI: no AP-ready signal from the locker.");
+        return -1;
+    }
+    SST_print_log("WIFI RSSI: joining measurement AP (ssid=%s) via %s",
+                  cfg.ssid, o->wifi_link_script);
+    int up = wifi_measure_link_up(o->wifi_link_script, o->co.wifi_iface, 0,
+                                  o->wifi_link_minutes, cfg.ssid, cfg.password);
+    memset(cfg.password, 0, sizeof(cfg.password));
+    if (up) {
+        SST_print_error("WIFI RSSI: failed to join the measurement AP.");
+        return -1;
+    }
+    char peer_ip[16];
+    int msock = wifi_measure_connect(o->co.wifi_iface, cfg.host, cfg.port, 50,
+                                     peer_ip, sizeof(peer_ip));
+    if (msock < 0) {
+        SST_print_error("WIFI RSSI: failed to connect to %s:%d.", cfg.host,
+                        cfg.port);
+        return -1;
+    }
+    SST_print_log("WIFI RSSI: measurement link connected to %s:%d (peer %s)",
+                  cfg.host, cfg.port, peer_ip);
+    o->co.wifi_measure_sock = msock;
+    return 0;
+}
+
+#ifdef HAVE_BT_TRANSPORT
+static int physical_ble_wait_ready(SST_session_ctx_t* session,
+                                   unsigned timeout_ms) {
+    static const unsigned char prefix[] = PHYS_BLE_READY_PREFIX;
+    unsigned char msg[sizeof(prefix)];
+    session_ctl_timeout saved;
+    if (session_ctl_timeout_set(session->sock, timeout_ms, &saved)) return -1;
+    int rc = session_ctl_recv(session, prefix, sizeof(prefix), msg, sizeof(msg),
+                              "ble ready");
+    session_ctl_timeout_restore(session->sock, &saved);
+    return rc;
+}
+#endif
+
+/* Robot: wait for the locker's BLE-ready signal, connect the BLE L2CAP
+ * measurement link to the locker's LE address (--bt-peer), request the
+ * connection interval, and record the negotiated value. @return 0/-1. */
+static int physical_ble_measure_setup_robot(physical_options* o,
+                                            SST_session_ctx_t* session) {
+#ifndef HAVE_BT_TRANSPORT
+    (void)o;
+    (void)session;
+    SST_print_error("BLE timing needs BlueZ support (HAVE_BT_TRANSPORT).");
+    return -1;
+#else
+    if (!o->bt_peer) {
+        SST_print_error(
+            "BLE RSSI: timing needs the locker's LE address (--bt-peer).");
+        return -1;
+    }
+    SST_print_log("BLE RSSI: waiting for the locker's BLE-ready signal.");
+    if (physical_ble_wait_ready(session, PHYS_MEASURE_LINK_WAIT_MS)) {
+        SST_print_error("BLE RSSI: no BLE-ready signal from the locker.");
+        return -1;
+    }
+    int sock = -1;
+    for (int attempt = 0; attempt < 20 && sock < 0; ++attempt) {
+        sock = bt_link_connect(o->bt_peer, o->co.ble_timing_psm);
+        if (sock < 0) session_ctl_sleep_ms(500);
+    }
+    if (sock < 0) {
+        SST_print_error(
+            "BLE RSSI: failed to connect the BLE measurement link to %s.",
+            o->bt_peer);
+        return -1;
+    }
+    SST_print_log("BLE RSSI: BLE measurement link connected to %s.",
+                  o->bt_peer);
+    uint16_t got = 0;
+    if (ble_timing_request_interval(
+            sock, (uint16_t)o->co.ble_timing_interval_units, &got) == 0) {
+        o->co.ble_timing_negotiated_units = got;
+        SST_print_log(
+            "BLE RSSI: conn interval requested_units=%u negotiated_units=%u "
+            "requested_ms=%.2f negotiated_ms=%.2f",
+            o->co.ble_timing_interval_units, got,
+            o->co.ble_timing_interval_units * 1.25, got * 1.25);
+    } else {
+        o->co.ble_timing_negotiated_units = 0;
+        SST_print_log(
+            "BLE RSSI: conn interval requested_units=%u negotiated=unknown "
+            "(update/readback failed)",
+            o->co.ble_timing_interval_units);
+    }
+    o->co.ble_measure_sock = sock;
+    return 0;
+#endif
+}
+
 // Executes one requester-local check's selected verification method from the
 // physical presence verification plan received from Auth (e.g.
 // "HUMAN_PRESENCE", provisioned by the policy's RequesterLocalChecks), and

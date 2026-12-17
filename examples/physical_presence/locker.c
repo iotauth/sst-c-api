@@ -26,6 +26,100 @@
 // Listens on the given TCP port and accepts one incoming connection.
 // @param serv_sock Receives the listening socket, so the caller can close it.
 // @return The accepted client socket, or -1 on error.
+static int physical_wifi_send_ready(SST_session_ctx_t* session) {
+    unsigned char msg[] = PHYS_WIFI_READY_PREFIX;
+    return session_ctl_send(session, msg, sizeof(msg));
+}
+
+/* Locker: after the handshake, start the measurement AP with the Auth-provided
+ * credentials, listen, signal the robot, and accept its measurement socket.
+ * Sets o->co.wifi_measure_sock. @return 0 or -1. */
+static int physical_wifi_measure_setup_locker(physical_options* o,
+                                              SST_session_ctx_t* session) {
+    wifi_measure_cfg cfg;
+    if (physical_wifi_measure_parse(session->s_key.challenge, NULL,
+                                    o->wifi_measure_port, &cfg)) {
+        SST_print_error(
+            "WIFI RSSI: plan has no measurement Wi-Fi credentials.");
+        return -1;
+    }
+    if (!o->wifi_link_script) {
+        SST_print_error("WIFI RSSI: no --wifi-link-script to start the AP.");
+        return -1;
+    }
+    SST_print_log("WIFI RSSI: starting measurement AP (ssid=%s) via %s",
+                  cfg.ssid, o->wifi_link_script);
+    int up = wifi_measure_link_up(o->wifi_link_script, o->co.wifi_iface, 1,
+                                  o->wifi_link_minutes, cfg.ssid, cfg.password);
+    memset(cfg.password, 0, sizeof(cfg.password));
+    if (up) {
+        SST_print_error("WIFI RSSI: failed to start the measurement AP.");
+        return -1;
+    }
+    int serv = -1;
+    if (wifi_measure_listen(o->co.wifi_iface, cfg.port, &serv)) {
+        SST_print_error("WIFI RSSI: failed to listen on %s:%d.",
+                        o->co.wifi_iface, cfg.port);
+        return -1;
+    }
+    SST_print_log(
+        "WIFI RSSI: measurement link listening on %s:%d; signaling "
+        "the robot.",
+        o->co.wifi_iface, cfg.port);
+    if (physical_wifi_send_ready(session)) {
+        SST_print_error("WIFI RSSI: failed to send the AP-ready signal.");
+        close(serv);
+        return -1;
+    }
+    char peer_ip[16];
+    int msock = wifi_measure_accept(serv, PHYS_MEASURE_LINK_WAIT_MS, peer_ip,
+                                    sizeof(peer_ip));
+    close(serv);
+    if (msock < 0) {
+        SST_print_error("WIFI RSSI: failed to accept the measurement link.");
+        return -1;
+    }
+    SST_print_log("WIFI RSSI: measurement link accepted from %s", peer_ip);
+    o->co.wifi_measure_sock = msock;
+    return 0;
+}
+
+#ifdef HAVE_BT_TRANSPORT
+static int physical_ble_send_ready(SST_session_ctx_t* session) {
+    unsigned char msg[] = PHYS_BLE_READY_PREFIX;
+    return session_ctl_send(session, msg, sizeof(msg));
+}
+#endif
+
+/* Locker: signal the robot over the control session, then advertise and accept
+ * the BLE L2CAP measurement link. Sets o->co.ble_measure_sock. @return 0/-1. */
+static int physical_ble_measure_setup_locker(physical_options* o,
+                                             SST_session_ctx_t* session) {
+#ifndef HAVE_BT_TRANSPORT
+    (void)o;
+    (void)session;
+    SST_print_error("BLE timing needs BlueZ support (HAVE_BT_TRANSPORT).");
+    return -1;
+#else
+    SST_print_log(
+        "BLE RSSI: advertising BLE L2CAP measurement link on PSM 0x%02x; "
+        "signaling the robot.",
+        o->co.ble_timing_psm);
+    if (physical_ble_send_ready(session)) {
+        SST_print_error("BLE RSSI: failed to send the BLE-ready signal.");
+        return -1;
+    }
+    int sock = bt_link_accept(o->co.ble_timing_psm, PHYS_MEASURE_LINK_WAIT_MS);
+    if (sock < 0) {
+        SST_print_error("BLE RSSI: failed to accept the BLE measurement link.");
+        return -1;
+    }
+    SST_print_log("BLE RSSI: BLE measurement link accepted.");
+    o->co.ble_measure_sock = sock;
+    return 0;
+#endif
+}
+
 static int accept_tcp_connection(int port, int* serv_sock) {
     struct sockaddr_in serv_addr, clnt_addr;
     socklen_t clnt_addr_size;
