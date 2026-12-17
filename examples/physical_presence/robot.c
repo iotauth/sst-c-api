@@ -328,6 +328,12 @@ int main(int argc, char* argv[]) {
     physical_wifi_measure_cleanup(&opts);
     physical_ble_measure_cleanup(&opts);
     if (!co_passed) {
+        // A --require-<method> run stops here; otherwise the gate decides.
+        if (opts.co.require_method)
+            SST_print_error_exit(
+                "RETRIEVE_ITEM: cooperative verification failed with %s "
+                "required.",
+                opts.co.require_method);
         SST_print_log("Robot: cooperative verification did not pass here.");
     }
     // The gate alone decides, over every check the plan requires.

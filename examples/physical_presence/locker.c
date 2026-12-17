@@ -209,6 +209,12 @@ int main(int argc, char* argv[]) {
     physical_wifi_measure_cleanup(&opts);
     physical_ble_measure_cleanup(&opts);
     if (!co_passed) {
+        // A --require-<method> run stops here; otherwise the gate decides.
+        if (opts.co.require_method)
+            SST_print_error_exit(
+                "LOCKER_OPEN: cooperative verification failed with %s "
+                "required.",
+                opts.co.require_method);
         SST_print_log("Locker: cooperative verification did not pass here.");
     }
     // Target-local verification: the locker owns the thermometer (ESP32 on its

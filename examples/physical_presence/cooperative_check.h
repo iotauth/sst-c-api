@@ -35,10 +35,10 @@
 
 typedef struct {
     /* NULL or a method id ("IR", "LIFI", "ULTRASOUND", "AMBIENT_AUDIO",
-     * "BLE_RSSI", "WIFI_RSSI", "UWB", "UWB_POSITION", "QR"): when set, a plan
-     * that does not select it (including DUMMY) fails, so a stale catalog
-     * cannot make an intended hardware test appear successful. Never
-     * overrides Auth. */
+     * "BLE_RSSI", "WIFI_RSSI", "UWB", "UWB_POSITION", "QR"): when set,
+     * verify_cooperative fails unless Auth's plan selected it (DUMMY never
+     * counts), and the run then stops, so a stale catalog cannot make an
+     * intended hardware test appear successful. Never overrides Auth. */
     const char* require_method;
     const char* mic_device; /* ALSA devices for the ultrasound echo */
     const char* spk_device;

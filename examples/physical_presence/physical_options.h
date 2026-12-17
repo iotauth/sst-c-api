@@ -55,16 +55,19 @@ static void physical_options_usage(const char* program, int robot) {
         "| --require-ambient-audio | --require-ble-rssi | --require-wifi-rssi "
         "| --require-uwb | --require-uwb-position | --require-qr] "
         "[--uwb-dev <serial_port>] "
-        "[--uwb-anchor-dev <serial_port> (locker, repeatable)] "
-        "[--temp-dev <serial_port> (locker)] "
-        "[--wifi-iface <iface>] "
-        "[--scan-qr (robot)] [--show-qr (locker)] "
+        "[--wifi-iface <iface>] [--wifi-link-script <path>] "
+        "[--wifi-link-minutes <n>] [--wifi-measure-port <port>] "
+        "[--ble-timing-psm <psm>] [--ble-timing-interval-units <n>] "
         "[--lifi-tx-gpio N] [--lifi-rx-gpio N] [--lifi-led-active-low]",
-        program, robot ? "[--bt-peer <bdaddr>] [--wifi-peer <ip>] " : "");
+        program,
+        robot ? "[--bt-peer <bdaddr>] [--wifi-peer <ip>] [--scan-qr] "
+              : "[--uwb-anchor-dev <serial_port> (repeatable)] "
+                "[--temp-dev <serial_port>] [--show-qr] ");
 }
 
-/* Parses argv (unknown arguments are ignored) and applies the LiFi wiring,
- * which both the LiFi handshake and a LiFi HK check use. */
+/* Parses argv and applies the LiFi wiring, which both the LiFi handshake and a
+ * LiFi HK check use. An unknown option, or one missing its value, prints the
+ * usage and exits. */
 static void physical_options_parse(int argc, char* argv[], int robot,
                                    physical_options* o) {
     static const struct {
@@ -100,19 +103,30 @@ static void physical_options_parse(int argc, char* argv[], int robot,
     o->config_path = argv[1];
     for (int i = 2; i < argc; i++) {
         const char* a = argv[i];
-        const char* v = i + 1 < argc ? argv[i + 1] : NULL;
-        int takes_value = 1;
+        int known = 0;
         for (size_t k = 0; k < sizeof(require_flags) / sizeof(*require_flags);
              ++k) {
-            if (!strcmp(a, require_flags[k].flag))
+            if (!strcmp(a, require_flags[k].flag)) {
                 o->co.require_method = require_flags[k].method;
+                known = 1;
+            }
         }
         if (!strcmp(a, "--lifi-led-active-low")) {
             o->lifi_led_active_low = 1;
+            known = 1;
         }
-        if (!strcmp(a, "--scan-qr")) o->scan_qr = 1;
-        if (!strcmp(a, "--show-qr")) o->show_qr = 1;
-        if (!v) continue;
+        if (robot && !strcmp(a, "--scan-qr")) {
+            o->scan_qr = 1;
+            known = 1;
+        }
+        if (!robot && !strcmp(a, "--show-qr")) {
+            o->show_qr = 1;
+            known = 1;
+        }
+        if (known) continue;
+        /* Every other option takes a value. */
+        const char* v = i + 1 < argc ? argv[++i] : NULL;
+        if (!v) physical_options_usage(argv[0], robot);
         if (!strcmp(a, "--comm_type"))
             o->comm_type = v;
         else if (!strcmp(a, "--mic"))
@@ -121,12 +135,14 @@ static void physical_options_parse(int argc, char* argv[], int robot,
             o->co.spk_device = v;
         else if (!strcmp(a, "--uwb-dev"))
             o->co.uwb_device = v;
-        else if (!strcmp(a, "--uwb-anchor-dev")) {
-            /* Repeatable (locker): one anchor serial port per use, in the
-             * plan's anchor-coordinate order. */
-            if (o->co.uwb_anchor_count < UWB_LOCATE_MAX_ANCHORS)
-                o->co.uwb_anchor_devices[o->co.uwb_anchor_count++] = v;
-        } else if (!strcmp(a, "--temp-dev"))
+        else if (!robot && !strcmp(a, "--uwb-anchor-dev")) {
+            /* Repeatable: one anchor serial port per use, in the plan's
+             * anchor-coordinate order. */
+            if (o->co.uwb_anchor_count == UWB_LOCATE_MAX_ANCHORS)
+                SST_print_error_exit("At most %d --uwb-anchor-dev.",
+                                     UWB_LOCATE_MAX_ANCHORS);
+            o->co.uwb_anchor_devices[o->co.uwb_anchor_count++] = v;
+        } else if (!robot && !strcmp(a, "--temp-dev"))
             o->temp_dev = v;
         else if (robot && !strcmp(a, "--bt-peer"))
             o->bt_peer = v;
@@ -149,8 +165,7 @@ static void physical_options_parse(int argc, char* argv[], int robot,
         else if (!strcmp(a, "--lifi-rx-gpio"))
             o->lifi_rx_gpio = atoi(v);
         else
-            takes_value = 0;
-        if (takes_value) i++;
+            physical_options_usage(argv[0], robot);
     }
 #ifdef HAVE_LIFI_TRANSPORT
     lifi_configure(o->lifi_tx_gpio, o->lifi_rx_gpio, o->lifi_led_active_low);
