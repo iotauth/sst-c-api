@@ -35,9 +35,13 @@ static snd_pcm_t* open_playback(const char* device) {
         SST_print_error("Error opening ALSA playback device '%s'.", device);
         return NULL;
     }
-    snd_pcm_set_params(pcm_handle, SND_PCM_FORMAT_S16_LE,
-                       SND_PCM_ACCESS_RW_INTERLEAVED, GGWAVE_CHANNELS,
-                       GGWAVE_SAMPLE_RATE, 1, 500000);
+    if (snd_pcm_set_params(pcm_handle, SND_PCM_FORMAT_S16_LE,
+                           SND_PCM_ACCESS_RW_INTERLEAVED, GGWAVE_CHANNELS,
+                           GGWAVE_SAMPLE_RATE, 1, 500000) < 0) {
+        SST_print_error("Error configuring ALSA playback device '%s'.", device);
+        snd_pcm_close(pcm_handle);
+        return NULL;
+    }
     return pcm_handle;
 }
 
@@ -47,10 +51,22 @@ static snd_pcm_t* open_capture(const char* device) {
         SST_print_error("Error opening ALSA capture device '%s'.", device);
         return NULL;
     }
-    snd_pcm_set_params(pcm_handle, SND_PCM_FORMAT_S16_LE,
-                       SND_PCM_ACCESS_RW_INTERLEAVED, GGWAVE_CHANNELS,
-                       GGWAVE_SAMPLE_RATE, 1, 500000);
+    if (snd_pcm_set_params(pcm_handle, SND_PCM_FORMAT_S16_LE,
+                           SND_PCM_ACCESS_RW_INTERLEAVED, GGWAVE_CHANNELS,
+                           GGWAVE_SAMPLE_RATE, 1, 500000) < 0) {
+        SST_print_error("Error configuring ALSA capture device '%s'.", device);
+        snd_pcm_close(pcm_handle);
+        return NULL;
+    }
     return pcm_handle;
+}
+
+// Releases what a handshake set up, skipping the parts that failed to open.
+static void close_audio(ggwave_Instance instance, snd_pcm_t* mic,
+                        snd_pcm_t* spk) {
+    if (instance >= 0) ggwave_free(instance);
+    if (mic != NULL) snd_pcm_close(mic);
+    if (spk != NULL) snd_pcm_close(spk);
 }
 
 // Encodes and plays buf over spk, then flushes mic so the sender doesn't
@@ -80,6 +96,7 @@ static int ggwave_tx_buf(ggwave_Instance instance, snd_pcm_t* spk,
     int frames_written_total = 0;
     int chunk_size = 1024;
     int16_t* audio_ptr = (int16_t*)waveform;
+    int result = 0;
 
     snd_pcm_prepare(spk);
     while (frames_written_total < total_frames) {
@@ -92,6 +109,7 @@ static int ggwave_tx_buf(ggwave_Instance instance, snd_pcm_t* spk,
             snd_pcm_prepare(spk);
         } else if (frames < 0) {
             SST_print_error("ALSA write error: %s", snd_strerror(frames));
+            result = -1;
             break;
         } else {
             audio_ptr += frames;
@@ -104,7 +122,7 @@ static int ggwave_tx_buf(ggwave_Instance instance, snd_pcm_t* spk,
     // Flush the microphone buffer so we don't decode our own transmission.
     snd_pcm_drop(mic);
     snd_pcm_prepare(mic);
-    return 0;
+    return result;
 }
 
 // Reads from mic and attempts to decode a message for up to timeout_sec
@@ -141,8 +159,8 @@ static int ggwave_rx_buf(ggwave_Instance instance, snd_pcm_t* mic,
         }
 
         char decoded[256];
-        int decoded_bytes =
-            ggwave_decode(instance, buffer, frames_read * 2, decoded);
+        int decoded_bytes = ggwave_ndecode(instance, buffer, frames_read * 2,
+                                           decoded, (int)sizeof(decoded));
         if (decoded_bytes > 0) {
             if (decoded_bytes > out_buf_size) {
                 SST_print_error(
@@ -173,7 +191,9 @@ SST_session_ctx_t* secure_connect_to_server_via_ggwave(session_key_t* s_key,
 
     snd_pcm_t* mic = open_capture(mic_device);
     snd_pcm_t* spk = open_playback(spk_device);
-    if (mic == NULL || spk == NULL) {
+    if (instance < 0 || mic == NULL || spk == NULL) {
+        if (instance < 0) SST_print_error("ggwave: cannot create an instance.");
+        close_audio(instance, mic, spk);
         return NULL;
     }
 
@@ -182,6 +202,7 @@ SST_session_ctx_t* secure_connect_to_server_via_ggwave(session_key_t* s_key,
     unsigned char* hs1 = parse_handshake_1(s_key, entity_nonce, &hs1_length);
     if (hs1 == NULL) {
         SST_print_error("Failed parse_handshake_1().");
+        close_audio(instance, mic, spk);
         return NULL;
     }
 
@@ -200,6 +221,7 @@ SST_session_ctx_t* secure_connect_to_server_via_ggwave(session_key_t* s_key,
             attempt + 1, MAX_RETRIES, hs1_length);
         if (ggwave_tx_buf(instance, spk, mic, hs1, hs1_length) < 0) {
             free(hs1);
+            close_audio(instance, mic, spk);
             return NULL;
         }
         hs2_length =
@@ -208,6 +230,7 @@ SST_session_ctx_t* secure_connect_to_server_via_ggwave(session_key_t* s_key,
             break;
         } else if (hs2_length < 0) {
             free(hs1);
+            close_audio(instance, mic, spk);
             return NULL;
         }
         SST_print_log(
@@ -218,6 +241,7 @@ SST_session_ctx_t* secure_connect_to_server_via_ggwave(session_key_t* s_key,
         SST_print_error(
             "GGWAVE handshake: no handshake2 received after %d attempts.",
             MAX_RETRIES);
+        close_audio(instance, mic, spk);
         return NULL;
     }
     SST_print_log("GGWAVE handshake: received handshake2 (%d bytes).",
@@ -228,12 +252,14 @@ SST_session_ctx_t* secure_connect_to_server_via_ggwave(session_key_t* s_key,
         hs2, hs2_length, entity_nonce, s_key, &hs3_length);
     if (hs3 == NULL) {
         SST_print_error("Failed check_handshake_2_send_handshake_3().");
+        close_audio(instance, mic, spk);
         return NULL;
     }
     SST_print_log("GGWAVE handshake: broadcasting handshake3 (%u bytes)...",
                   hs3_length);
     if (ggwave_tx_buf(instance, spk, mic, hs3, hs3_length) < 0) {
         free(hs3);
+        close_audio(instance, mic, spk);
         return NULL;
     }
     free(hs3);
@@ -245,9 +271,7 @@ SST_session_ctx_t* secure_connect_to_server_via_ggwave(session_key_t* s_key,
         memcpy(&session_ctx->s_key, s_key, sizeof(session_key_t));
     }
 
-    snd_pcm_close(mic);
-    snd_pcm_close(spk);
-    ggwave_free(instance);
+    close_audio(instance, mic, spk);
     return session_ctx;
 }
 
@@ -263,7 +287,9 @@ SST_session_ctx_t* server_secure_comm_setup_via_ggwave(
 
     snd_pcm_t* mic = open_capture(mic_device);
     snd_pcm_t* spk = open_playback(spk_device);
-    if (mic == NULL || spk == NULL) {
+    if (instance < 0 || mic == NULL || spk == NULL) {
+        if (instance < 0) SST_print_error("ggwave: cannot create an instance.");
+        close_audio(instance, mic, spk);
         return NULL;
     }
 
@@ -274,6 +300,7 @@ SST_session_ctx_t* server_secure_comm_setup_via_ggwave(
     while (hs1_length <= 0) {
         hs1_length = ggwave_rx_buf(instance, mic, hs1, sizeof(hs1), 0);
         if (hs1_length < 0) {
+            close_audio(instance, mic, spk);
             return NULL;
         }
     }
@@ -283,6 +310,7 @@ SST_session_ctx_t* server_secure_comm_setup_via_ggwave(
     if (hs1_length <= SESSION_KEY_ID_SIZE) {
         SST_print_error("GGWAVE handshake: handshake1 too short (%d bytes).",
                         hs1_length);
+        close_audio(instance, mic, spk);
         return NULL;
     }
     unsigned char target_session_key_id[SESSION_KEY_ID_SIZE];
@@ -292,6 +320,7 @@ SST_session_ctx_t* server_secure_comm_setup_via_ggwave(
         get_session_key_by_ID(target_session_key_id, ctx, existing_s_key_list);
     if (s_key == NULL) {
         SST_print_error("Failed to get_session_key_by_ID().");
+        close_audio(instance, mic, spk);
         return NULL;
     }
 
@@ -301,12 +330,14 @@ SST_session_ctx_t* server_secure_comm_setup_via_ggwave(
         hs1, (unsigned int)hs1_length, server_nonce, s_key, &hs2_length);
     if (hs2 == NULL) {
         SST_print_error("Failed check_handshake1_send_handshake2().");
+        close_audio(instance, mic, spk);
         return NULL;
     }
     SST_print_log("GGWAVE handshake: broadcasting handshake2 (%u bytes)...",
                   hs2_length);
     if (ggwave_tx_buf(instance, spk, mic, hs2, hs2_length) < 0) {
         free(hs2);
+        close_audio(instance, mic, spk);
         return NULL;
     }
     free(hs2);
@@ -315,6 +346,7 @@ SST_session_ctx_t* server_secure_comm_setup_via_ggwave(
     int hs3_length = ggwave_rx_buf(instance, mic, hs3, sizeof(hs3), 30.0);
     if (hs3_length <= 0) {
         SST_print_error("GGWAVE handshake: no handshake3 received.");
+        close_audio(instance, mic, spk);
         return NULL;
     }
     SST_print_log("GGWAVE handshake: received handshake3 (%d bytes).",
@@ -331,6 +363,7 @@ SST_session_ctx_t* server_secure_comm_setup_via_ggwave(
             &decrypted_length) < 0) {
         SST_print_error(
             "Failed symmetric_decrypt_authenticate() on handshake3.");
+        close_audio(instance, mic, spk);
         return NULL;
     }
     HS_nonce_t hs;
@@ -339,6 +372,7 @@ SST_session_ctx_t* server_secure_comm_setup_via_ggwave(
     if (memcmp(hs.reply_nonce, server_nonce, HS_NONCE_SIZE) != 0) {
         SST_print_error(
             "GGWAVE handshake: peer NOT verified, nonce did NOT match.");
+        close_audio(instance, mic, spk);
         return NULL;
     }
     SST_print_log("GGWAVE handshake: peer authenticated, nonce matched!");
@@ -350,8 +384,6 @@ SST_session_ctx_t* server_secure_comm_setup_via_ggwave(
         memcpy(&session_ctx->s_key, s_key, sizeof(session_key_t));
     }
 
-    snd_pcm_close(mic);
-    snd_pcm_close(spk);
-    ggwave_free(instance);
+    close_audio(instance, mic, spk);
     return session_ctx;
 }
