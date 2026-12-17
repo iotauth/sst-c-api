@@ -11,8 +11,8 @@ int ultrasonic_echo_plan_config(const char* plan, ultrasonic_echo_config* c,
     int rc = plan_check(plan, "PROXIMITY", "ULTRASOUND", "MUTUAL", &j, &params);
     if (rc != 1) return rc;
     if (params < 0 || j.t[params].type != '{') return -1;
-    /* The old ULTRASOUND entry's round/delay fields are not echo settings;
-     * a catalog still carrying them is rejected, not reinterpreted. */
+    /* rounds/max_delay_us/success_threshold are HK settings, not echo
+     * settings: a plan carrying them is rejected rather than partly read. */
     if (plan_json_field(&j, params, "rounds") != -1 ||
         plan_json_field(&j, params, "max_delay_us") != -1 ||
         plan_json_field(&j, params, "success_threshold") != -1)

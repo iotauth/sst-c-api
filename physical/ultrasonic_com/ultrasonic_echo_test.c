@@ -143,7 +143,7 @@ static void plan_tests(void) {
         plan[i] = saved;
     }
     const char* bad_params[] = {
-        /* the old catalog entry, not to be reinterpreted */
+        /* HK settings are not echo settings */
         "\"rounds\":64,\"max_delay_us\":2000",
         "\"max_response_us\":2000000,\"response_timeout_ms\":5000,"
         "\"rounds\":64",
