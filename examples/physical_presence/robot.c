@@ -312,13 +312,13 @@ int main(int argc, char* argv[]) {
     // After the TCP handshake, join the Locker's Auth-provisioned measurement
     // Wi-Fi link (separate from the handshake): wait for the Locker's AP-ready
     // signal over the session, then connect the dedicated measurement socket.
-    if (physical_requires_wifi_rssi(&opts) &&
+    if (physical_plan_needs_wifi_link(session_ctx->s_key.challenge) &&
         physical_wifi_measure_setup_robot(&opts, session_ctx)) {
         SST_print_error_exit("Failed to set up the measurement Wi-Fi link.");
     }
     // BLE_RSSI with timing: connect the separate BLE L2CAP measurement link to
     // the locker (separate from the TCP handshake/control transport).
-    if (physical_requires_ble_timing(&opts, session_ctx->s_key.challenge) &&
+    if (physical_plan_needs_ble_link(session_ctx->s_key.challenge) &&
         physical_ble_measure_setup_robot(&opts, session_ctx)) {
         SST_print_error_exit("Failed to set up the BLE measurement link.");
     }

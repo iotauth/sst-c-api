@@ -157,11 +157,11 @@ static void physical_options_parse(int argc, char* argv[], int robot,
 #endif
 }
 
-/* True when this run requires the WIFI_RSSI proximity check (so the
- * measurement Wi-Fi link must be prepared, whatever the handshake transport).
- */
-static int physical_requires_wifi_rssi(const physical_options* o) {
-    return o->co.require_method && !strcmp(o->co.require_method, "WIFI_RSSI");
+/* True when Auth's plan selects WIFI_RSSI for PROXIMITY, so the measurement
+ * Wi-Fi link must be prepared, whatever the handshake transport. */
+static int physical_plan_needs_wifi_link(const char* plan) {
+    rssi_config c;
+    return rssi_plan_config(plan, "WIFI_RSSI", &c) == 1;
 }
 
 /* The measurement Wi-Fi link settings Auth provisions for WIFI_RSSI, carried in
@@ -382,14 +382,12 @@ static void physical_wifi_measure_cleanup(physical_options* o) {
     }
 }
 
-/* True when this run requires BLE_RSSI and Auth's plan adds its response-time
- * check, so the separate BLE L2CAP measurement link must be established before
- * the check. RSSI-only BLE_RSSI needs no measurement link. */
-static int physical_requires_ble_timing(const physical_options* o,
-                                        const char* plan) {
+/* True when Auth's plan selects BLE_RSSI with its response-time check, so the
+ * separate BLE L2CAP measurement link must be established before the check.
+ * RSSI-only BLE_RSSI needs no measurement link. */
+static int physical_plan_needs_ble_link(const char* plan) {
     rssi_timing_config t;
-    return o->co.require_method && !strcmp(o->co.require_method, "BLE_RSSI") &&
-           rssi_timing_plan_config(plan, "BLE_RSSI", &t) == 1 &&
+    return rssi_timing_plan_config(plan, "BLE_RSSI", &t) == 1 &&
            t.mode != RSSI_TIMING_MODE_DISABLED;
 }
 
