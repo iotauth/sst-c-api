@@ -252,12 +252,12 @@ int ambient_audio_run(SST_session_ctx_t* session,
         r->failure = AMBIENT_AUDIO_KEY_EXPIRED;
         return -1;
     }
-    /* A private directory with an unpredictable name, under $TMPDIR: other
-     * local users can neither pre-create the recordings (e.g. as symlinks)
-     * nor swap them before they are compared. */
-    const char* tmp = getenv("TMPDIR");
-    int n = snprintf(dir, sizeof(dir), "%s/ambient_audio_XXXXXX",
-                     tmp && *tmp ? tmp : P_tmpdir);
+    /* A private directory with an unpredictable name in the system's
+     * temporary directory: other local users can neither pre-create the
+     * recordings (e.g. as symlinks) nor swap them before they are compared.
+     * Not $TMPDIR: these paths go into the recording and compare commands,
+     * and the endpoint may run as root. */
+    int n = snprintf(dir, sizeof(dir), "%s/ambient_audio_XXXXXX", P_tmpdir);
     if (n < 0 || (size_t)n >= sizeof(dir) || !mkdtemp(dir)) {
         SST_print_error("Ambient audio: could not create a temp directory.");
         return -1;

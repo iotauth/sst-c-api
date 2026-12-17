@@ -41,16 +41,14 @@ static int qr_is_entity_name(const char* s, size_t capacity) {
 }
 
 /* Creates an empty file with a unique name and the given suffix in the
- * temporary directory and writes its path to `path`. The camera and display
- * tools may run as root, so a fixed name in a shared directory could be
- * pre-created as a link by another user. Paths that are not safe inside a
- * single-quoted shell argument are refused. @return 0 or -1. */
+ * system's temporary directory and writes its path to `path`. The camera and
+ * display tools may run as root, so a fixed name in a shared directory could
+ * be pre-created as a link by another user, and a $TMPDIR the caller owns
+ * would let the caller swap the file before it is used. @return 0 or -1. */
 static int qr_temp_file(const char* name, const char* suffix, char* path,
                         size_t n) {
-    const char* dir = getenv("TMPDIR");
-    if (!dir || !*dir) dir = P_tmpdir;
-    int len = snprintf(path, n, "%s/%s.XXXXXX%s", dir, name, suffix);
-    if (len < 0 || (size_t)len >= n || strchr(path, '\'')) return -1;
+    int len = snprintf(path, n, "%s/%s.XXXXXX%s", P_tmpdir, name, suffix);
+    if (len < 0 || (size_t)len >= n) return -1;
     int fd = mkstemps(path, (int)strlen(suffix));
     if (fd < 0) return -1;
     close(fd);
