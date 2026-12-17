@@ -40,7 +40,8 @@ typedef struct {
      * counts), and the run then stops, so a stale catalog cannot make an
      * intended hardware test appear successful. Never overrides Auth. */
     const char* require_method;
-    const char* mic_device; /* ALSA devices for the ultrasound echo */
+    /* ALSA devices: the ultrasound echo uses both, ambient audio the mic. */
+    const char* mic_device;
     const char* spk_device;
     const char* local_name;    /* this entity's own name */
     const char* expected_peer; /* initiator: the target it asked Auth for */
