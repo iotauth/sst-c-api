@@ -250,6 +250,11 @@ static int physical_wifi_measure_parse(const char* challenge,
     return 0;
 }
 
+/* How long each side waits for the other while a measurement link is set up:
+ * the robot for the locker's ready signal, the locker for the robot to
+ * connect. */
+#define PHYS_MEASURE_LINK_WAIT_MS 60000u
+
 /* AP-ready signal over the authenticated SST session (session-bound). */
 #define PHYS_WIFI_READY_PREFIX {'W', 'R', 'D', 'Y'}
 static int physical_wifi_send_ready(SST_session_ctx_t* session) {
@@ -309,7 +314,8 @@ static int physical_wifi_measure_setup_locker(physical_options* o,
         return -1;
     }
     char peer_ip[16];
-    int msock = wifi_measure_accept(serv, peer_ip, sizeof(peer_ip));
+    int msock = wifi_measure_accept(serv, PHYS_MEASURE_LINK_WAIT_MS, peer_ip,
+                                    sizeof(peer_ip));
     close(serv);
     if (msock < 0) {
         SST_print_error("WIFI RSSI: failed to accept the measurement link.");
@@ -337,7 +343,7 @@ static int physical_wifi_measure_setup_robot(physical_options* o,
         return -1;
     }
     SST_print_log("WIFI RSSI: waiting for the locker's AP-ready signal.");
-    if (physical_wifi_wait_ready(session, 60000)) {
+    if (physical_wifi_wait_ready(session, PHYS_MEASURE_LINK_WAIT_MS)) {
         SST_print_error("WIFI RSSI: no AP-ready signal from the locker.");
         return -1;
     }
@@ -425,7 +431,7 @@ static int physical_ble_measure_setup_locker(physical_options* o,
         SST_print_error("BLE RSSI: failed to send the BLE-ready signal.");
         return -1;
     }
-    int sock = bt_link_accept(o->co.ble_timing_psm);
+    int sock = bt_link_accept(o->co.ble_timing_psm, PHYS_MEASURE_LINK_WAIT_MS);
     if (sock < 0) {
         SST_print_error("BLE RSSI: failed to accept the BLE measurement link.");
         return -1;
@@ -453,7 +459,7 @@ static int physical_ble_measure_setup_robot(physical_options* o,
         return -1;
     }
     SST_print_log("BLE RSSI: waiting for the locker's BLE-ready signal.");
-    if (physical_ble_wait_ready(session, 60000)) {
+    if (physical_ble_wait_ready(session, PHYS_MEASURE_LINK_WAIT_MS)) {
         SST_print_error("BLE RSSI: no BLE-ready signal from the locker.");
         return -1;
     }

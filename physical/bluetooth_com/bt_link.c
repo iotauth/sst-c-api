@@ -4,6 +4,7 @@
 #include <bluetooth/hci.h>
 #include <bluetooth/hci_lib.h>
 #include <bluetooth/l2cap.h>
+#include <poll.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -91,7 +92,7 @@ static int le_socket(unsigned psm) {
     return sock;
 }
 
-int bt_link_accept(unsigned psm) {
+int bt_link_accept(unsigned psm, unsigned timeout_ms) {
     int ls = le_socket(psm);
     if (ls < 0) return -1;
     if (listen(ls, 1)) {
@@ -103,10 +104,16 @@ int bt_link_accept(unsigned psm) {
         close(ls);
         return -1;
     }
-    int sock = accept(ls, NULL, NULL);
+    struct pollfd p = {.fd = ls, .events = POLLIN};
+    int ready = poll(&p, 1, timeout_ms ? (int)timeout_ms : -1);
+    int sock = ready > 0 ? accept(ls, NULL, NULL) : -1;
     advertise(0); /* the controller already stops on connection */
     close(ls);
-    if (sock < 0) perror("Bluetooth: L2CAP accept");
+    if (ready == 0)
+        fprintf(stderr, "Bluetooth: no peer connected within %u ms\n",
+                timeout_ms);
+    else if (sock < 0)
+        perror("Bluetooth: L2CAP accept");
     return sock;
 }
 

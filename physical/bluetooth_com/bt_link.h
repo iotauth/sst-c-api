@@ -10,9 +10,9 @@
 
 #define BT_LINK_DEFAULT_PSM 0x80 /* LE dynamic PSMs are 0x80..0xff */
 
-/* Advertises (connectable, undirected) until one peer connects on psm.
- * @return the connected socket, or -1. */
-int bt_link_accept(unsigned psm);
+/* Advertises (connectable, undirected) until one peer connects on psm, for
+ * at most `timeout_ms` (0: no limit). @return the connected socket, or -1. */
+int bt_link_accept(unsigned psm, unsigned timeout_ms);
 
 /* Connects to the peer's public LE address ("AA:BB:CC:DD:EE:FF") on psm.
  * @return the connected socket, or -1. */

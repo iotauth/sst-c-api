@@ -7,6 +7,7 @@
 #include <net/if.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -276,9 +277,13 @@ int wifi_measure_listen(const char* iface, int port, int* listen_fd) {
     return 0;
 }
 
-/* Locker side: accept one measurement connection; report the peer's address
- * on the measured link. @return the connected fd, or -1. */
-int wifi_measure_accept(int listen_fd, char* peer_ip, size_t n) {
+/* Locker side: accept one measurement connection within `timeout_ms`, so a
+ * robot that never connects cannot block the locker; report the peer's
+ * address on the measured link. @return the connected fd, or -1. */
+int wifi_measure_accept(int listen_fd, unsigned timeout_ms, char* peer_ip,
+                        size_t n) {
+    struct pollfd p = {.fd = listen_fd, .events = POLLIN};
+    if (poll(&p, 1, (int)timeout_ms) != 1) return -1;
     int fd = accept(listen_fd, NULL, NULL);
     if (fd < 0) return -1;
     /* The timing exchange sends one small frame at a time and waits for the

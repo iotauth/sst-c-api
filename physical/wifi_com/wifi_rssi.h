@@ -61,9 +61,11 @@ int wifi_measure_link_up(const char* script, const char* iface, int is_ap,
  * IPv4 address and `port`. @return 0 and *listen_fd, or -1. */
 int wifi_measure_listen(const char* iface, int port, int* listen_fd);
 
-/* Locker: accept one measurement connection; `peer_ip` receives the station's
- * address on the measured link. @return the connected fd, or -1. */
-int wifi_measure_accept(int listen_fd, char* peer_ip, size_t n);
+/* Locker: accept one measurement connection, waiting at most `timeout_ms`;
+ * `peer_ip` receives the station's address on the measured link. @return the
+ * connected fd, or -1. */
+int wifi_measure_accept(int listen_fd, unsigned timeout_ms, char* peer_ip,
+                        size_t n);
 
 /* Robot: connect to `host`:`port` from `iface` (SO_BINDTODEVICE, where
  * available), retrying up to `retries` times while the link associates;
