@@ -34,6 +34,7 @@ beyond the numbers:
   than any symbol (`LIFI_LINE_LOST_US`, 10 ms) means the peer is off,
   misaligned or too dim, not a frame. The receiver logs that once, drops any
   partial frame, waits for light to return and resumes; it does not fail.
+  During the timed HK rounds, a lost line aborts the run instead.
   Both sides keep their LED lit across every phase (`lifi_deinit()` leaves
   it on, `lifi_init()` sets the level before the mode) so the peer never sees
   a false symbol at the handshake → HK transition.

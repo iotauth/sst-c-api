@@ -544,16 +544,18 @@ static int hk_recv_bit(void* ctx, unsigned char* bit, uint32_t* end) {
     }
     uint32_t pulse = gpioTick();
     while (gpioRead(rx_gpio) == 0) {
-        /* Longer than a sync marker is not a bit: a merged symbol or glitch.
-         * The edge was consumed, so this round can fail without desyncing. */
-        if ((uint32_t)(gpioTick() - pulse) > LIFI_SYNC_THRESHOLD_US)
-            return HK_RECV_GLITCH;
+        /* Wait out the whole dark interval, however long, so the next call
+         * starts at a fresh edge. Dark for LIFI_LINE_LOST_US means the peer's
+         * LED is off or unseen: a loss. */
+        if ((uint32_t)(gpioTick() - pulse) > LIFI_LINE_LOST_US) return -1;
     }
     *end = gpioTick();
     uint32_t width = *end - pulse;
-    /* Reject glitches, rather than treating every dip as a bit. The edge was
+    /* Reject glitches, and anything longer than a sync marker (a merged
+     * symbol), rather than treating every dip as a bit. The whole pulse was
      * consumed, so this is a glitched round, not a loss. */
-    if (width < LIFI_MIN_WIDTH_US) return HK_RECV_GLITCH;
+    if (width < LIFI_MIN_WIDTH_US || width > LIFI_SYNC_THRESHOLD_US)
+        return HK_RECV_GLITCH;
     *bit = width < LIFI_BIT_THRESHOLD_US ? 0 : 1;
     return 0;
 }

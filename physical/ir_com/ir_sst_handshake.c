@@ -412,14 +412,15 @@ static int hk_recv_bit(void* ctx, unsigned char* bit, uint32_t* end) {
     }
     uint32_t pulse = gpioTick();
     while (gpioRead(IR_RX_GPIO) == IR_ACTIVE_LEVEL) {
-        /* Edge seen but the burst never ends: a glitch, not a clean bit. The
-         * edge is consumed, so the round can fail without desyncing. */
-        if ((uint32_t)(gpioTick() - pulse) > 1200) return HK_RECV_GLITCH;
+        /* Wait out the whole pulse, however long, so the next call starts at
+         * a fresh edge. Still active after 10 ms is a stuck line: a loss. */
+        if ((uint32_t)(gpioTick() - pulse) > 10000) return -1;
     }
     *end = gpioTick();
     uint32_t width = *end - pulse;
     /* Reject glitches/overlong symbols, rather than treating every pulse as a
-     * bit. The edge was consumed, so this is a glitched round, not a loss. */
+     * bit. The whole pulse was consumed, so this is a glitched round, not a
+     * loss. */
     if (width < 150 || width > 900) return HK_RECV_GLITCH;
     *bit = width < IR_BIT_THRESHOLD_US ? 0 : 1;
     return 0;

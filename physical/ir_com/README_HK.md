@@ -82,10 +82,11 @@ not just its leading edge. Each direction needs `ceil(rounds * threshold)`
 successes, e.g. 26/32, 52/64, or 103/128 at 0.8. No averaging between directions;
 no shrinking the denominator. Wrong or late bits count as failures. A glitch (a
 leading edge was seen but the pulse was too short or too long) also fails just
-that round: lock-step stays aligned, and the threshold bounds how many are
-tolerated. A missing bit (no edge within the window), framing/MAC error,
-timeout, or setting mismatch aborts the run; a retry must start a new run with
-fresh nonces. Expired keys are rejected.
+that round: the receiver waits for the pulse to end, so lock-step stays
+aligned, and the threshold bounds how many are tolerated. A missing bit (no
+edge within the window), a pulse that does not end within 10 ms (stuck line),
+framing/MAC error, timeout, or setting mismatch aborts the run; a retry must
+start a new run with fresh nonces. Expired keys are rejected.
 
 GPIO wiring is BCM TX 27 / RX 14, active-low RX, approximately 38 kHz carrier.
 Bit bursts are 300/600 us (wave generation rounds to whole carrier cycles),
