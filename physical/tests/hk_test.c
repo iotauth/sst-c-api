@@ -127,8 +127,10 @@ static void init(endpoint e[2], unsigned rounds) {
         e[i].key.abs_validity = UINT64_MAX;
         memset(e[i].key.mac_key, 42, MAC_KEY_SIZE);
         memset(e[i].key.key_id, 17, SESSION_KEY_ID_SIZE);
-        /* Exercise uint32 timer wrap without relying on wall-clock timing. */
-        e[i].now = UINT32_MAX - 1000ULL;
+        /* The uint32 timer wraps inside the initiator's first timed round:
+         * after INIT/READY and the READY guard, its challenge is sent at
+         * 2^32 - 201 us and the response arrives at 2^32 + 299 us. */
+        e[i].now = UINT32_MAX - 2700ULL;
     }
 }
 static void exchange(endpoint e[2]) {
@@ -217,6 +219,8 @@ static void suite(const hk_medium* m) {
                    e[i].result.collection_completed_us <= after_run);
         }
         assert(e[0].guard == 1 && e[1].guard == 0);
+        /* The round across the timer wrap still measures 500 us. */
+        assert(e[0].result.rtt_us[0] == 500);
     }
     init(e, 32);
     exchange(e);
