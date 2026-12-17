@@ -65,7 +65,7 @@ static int fake_probe(void* ctx) {
 static void sampler_tests(void) {
     /* The cached RSSI predates begin(): it is never returned. */
     fake_radio radio = {{-30, 100}, 1, -55, 0, 0, 0};
-    wifi_fresh_sampler s = {&radio, fake_read, fake_probe, 0};
+    wifi_fresh_sampler s = {&radio, fake_read, fake_probe, 0, 0};
     int8_t rssi = 0;
     assert(wifi_fresh_begin(&s) == 0 && s.last_rx_packets == 100);
     assert(wifi_fresh_sample(&s, &rssi) == 0 && rssi == -55);
