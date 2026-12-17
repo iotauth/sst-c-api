@@ -316,14 +316,16 @@ int main(void) {
     suite(&HK_LIFI);
     /* Domain separation: an IR endpoint and a LiFi endpoint share a key, so
      * the control messages verify, but their response registers differ and
-     * neither side's responses count. */
+     * neither side's responses count. Each response still matches by chance
+     * half the time; with 128 rounds, reaching the 103 needed is negligible
+     * (about 1e-12). */
     endpoint e[2];
     medium = &HK_IR;
-    init(e, 32);
+    init(e, 128);
     e[1].medium = &HK_LIFI;
     exchange(e);
-    assert(e[0].rc == 0 && e[1].rc == 0 && e[0].result.successes < 26 &&
-           e[1].result.successes < 26);
+    assert(e[0].rc == 0 && e[1].rc == 0 && e[0].result.successes < 103 &&
+           e[1].result.successes < 103);
     puts("HK: IR and LiFi registers are domain-separated.");
     return 0;
 }
