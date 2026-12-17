@@ -9,7 +9,7 @@ cmake -S . -B build -DSST_BUILD_PHYSICAL=ON   # from entity/c
 cmake --build build && (cd build && ctest)
 ```
 
-This builds the static library `sst-physical`, which holds the plan reader, the action gate and each method's protocol logic, together with its unit tests. Code that touches devices (GPIO, sound cards, Bluetooth, serial ports, Wi-Fi) is not part of the library. `examples/physical_presence` (the `robot` and `locker` programs) compiles each device adapter when that adapter's dependencies are found, and turns `SST_BUILD_PHYSICAL` on itself.
+This builds the static library `sst-physical`, which holds the plan reader, the action gate and each method's protocol logic, together with its unit tests. The exception is the optional response timing of `WIFI_RSSI` and `BLE_RSSI` (`wifi_com/wifi_timing.c`, `bluetooth_com/ble_timing.c`): only `examples/physical_presence` compiles it, and it has no unit tests. Code that touches devices (GPIO, sound cards, Bluetooth, serial ports, Wi-Fi) is not part of the library. `examples/physical_presence` (the `robot` and `locker` programs) compiles each device adapter when that adapter's dependencies are found, and turns `SST_BUILD_PHYSICAL` on itself.
 
 To check what is installed on a machine, run:
 
