@@ -62,9 +62,11 @@ load_creds() {
 }
 
 down() {
-    for pid in "$RUN_DIR"/*.pid; do
-        [ -f "$pid" ] && sudo kill "$(cat "$pid")" 2>/dev/null || true
-    done
+    # RUN_DIR is root-only (0700), so its pid files are listed and read as
+    # root; as the calling user the glob would match nothing.
+    sudo sh -c 'for pid in "$1"/*.pid; do
+        [ -f "$pid" ] && kill "$(cat "$pid")" 2>/dev/null
+    done; true' sh "$RUN_DIR" || true
     sudo rm -rf "$RUN_DIR"
     if $IW dev "$IFACE" info > /dev/null 2>&1; then
         sudo ip addr flush dev "$IFACE"
