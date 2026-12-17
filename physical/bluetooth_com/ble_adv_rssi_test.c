@@ -99,10 +99,12 @@ static void* run_endpoint(void* ctx) {
     return NULL;
 }
 
-static air shared_air;
+static air shared_air = {.lock = PTHREAD_MUTEX_INITIALIZER};
 
 static void init(endpoint e[2]) {
     memset(e, 0, sizeof(endpoint) * 2);
+    /* A fresh air per scenario, its lock included. */
+    pthread_mutex_destroy(&shared_air.lock);
     memset(&shared_air, 0, sizeof(shared_air));
     pthread_mutex_init(&shared_air.lock, NULL);
     int sock[2];

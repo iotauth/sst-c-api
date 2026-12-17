@@ -30,7 +30,7 @@ typedef struct {
     int index; /* anchor slot this radio owns (anchor side) */
 } radio_ctx;
 
-static air shared_air;
+static air shared_air = {.lock = PTHREAD_MUTEX_INITIALIZER};
 
 /* Tag side: responds, registering the params it is now listening with. */
 static int tag_respond(void* ctx, const uwb_range_session* s) {
@@ -115,6 +115,8 @@ static void* run_anchors(void* ctx) {
 
 static void init(endpoint e[2], const uwb_locate_config* c) {
     memset(e, 0, sizeof(endpoint) * 2);
+    /* A fresh air per scenario, its lock included. */
+    pthread_mutex_destroy(&shared_air.lock);
     memset(&shared_air, 0, sizeof(shared_air));
     shared_air.short_anchor = -1;
     pthread_mutex_init(&shared_air.lock, NULL);
