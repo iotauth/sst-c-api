@@ -47,7 +47,7 @@ typedef enum {
     AMBIENT_AUDIO_EXCHANGE_FAILED,
     AMBIENT_AUDIO_COMPARE_FAILED,
     AMBIENT_AUDIO_INVALID_INPUT,   /* a recording was too quiet or too short */
-    AMBIENT_AUDIO_BELOW_THRESHOLD, /* valid but similarity below threshold */
+    AMBIENT_AUDIO_BELOW_THRESHOLD, /* valid but similarity <= threshold */
     AMBIENT_AUDIO_KEY_EXPIRED,
     AMBIENT_AUDIO_ABORTED,
 } ambient_audio_failure;

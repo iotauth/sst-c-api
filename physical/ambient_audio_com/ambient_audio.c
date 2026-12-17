@@ -345,11 +345,11 @@ int ambient_audio_run(SST_session_ctx_t* session,
     }
     r->collection_completed_us = ambient_audio_now_us();
     /* Never trust the tool's verdict alone: its score must also be in range
-     * and reach the plan's threshold. */
+     * and exceed the plan's threshold, as the tool's own rule does. */
     r->accepted =
         r->inputs_valid && r->accepted && r->similarity_milli >= 0 &&
         r->similarity_milli <= 1000 &&
-        (unsigned)r->similarity_milli >= config->similarity_threshold_milli;
+        (unsigned)r->similarity_milli > config->similarity_threshold_milli;
     r->local_pass = r->accepted && session_key_fresh(&session->s_key);
     if (!r->inputs_valid)
         r->failure = AMBIENT_AUDIO_INVALID_INPUT;
