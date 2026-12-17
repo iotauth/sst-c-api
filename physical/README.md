@@ -155,12 +155,12 @@ Then download the MobileNet-SSD files into `entity/python/human_presence/models/
   - a QR encode/decode round trip;
   - the ambient-audio similarity tests;
   - the person detector on a blank image.
-- **hw** (with `--hw`): opens the local hardware without contacting a peer:
+- **hw:** whether the Bluetooth adapter, the Wi-Fi interface and the UWB and ESP32 serial ports are present (and the serial ports readable and writable). With `--hw` it also opens the local hardware, without contacting a peer:
   - starts pigpio and reads the IR/LiFi pins (needs root);
   - opens the sound cards for one second (records from the mic, plays silence on the speaker);
-  - checks that the Bluetooth adapter is powered and the Wi-Fi interface exists;
-  - finds the UWB and ESP32 serial ports and reads one `TEMP=` line;
-  - takes one camera frame through the person detector.
+  - checks that the Bluetooth adapter is powered and queries the Wi-Fi interface (`iw dev <iface> info`);
+  - reads one `TEMP=` line from the ESP32;
+  - looks for the camera (`rpicam-hello --list-cameras`) and takes one camera frame through the person detector.
 
 ```bash
 physical/tests/check_install.sh                    # every module
@@ -180,14 +180,14 @@ The check covers one machine. A full method run needs both endpoints and Auth. `
 
 ## Unit tests
 
-They run with `ctest` when `SST_BUILD_PHYSICAL=ON`. Each one runs both protocol roles over socketpairs with simulated links, so no hardware is needed.
+They run with `ctest` when `SST_BUILD_PHYSICAL=ON`, and need no hardware. The protocol tests run both roles over socketpairs with simulated links; `freshness_test` and `wifi_rssi_test` call the code directly, with injected times or a simulated radio.
 
 | Test | Covers |
 |---|---|
 | `tests/freshness_test.c` | action gate: required checks, evidence age, `DUMMY`, start-once |
 | `tests/hk_test.c` | HK exchange for IR and LiFi: glitched and lost symbols, wrong or expired keys, corrupted control messages, register domain separation |
 | `tests/rssi_check_test.c` | mutual RSSI check and the `timing` plan settings |
-| `tests/wifi_rssi_test.c` | parsing `iw station dump` |
+| `tests/wifi_rssi_test.c` | parsing `iw station dump`, and the fresh sampler (only RSSI from a newly received frame) |
 | `ultrasonic_com/ultrasonic_echo_test.c` | keyed ultrasound echo |
 | `bluetooth_com/ble_adv_rssi_test.c` | BLE RSSI check |
 | `uwb_com/uwb_range_test.c`, `uwb_com/uwb_locate_test.c` | UWB ranging and trilateration |
