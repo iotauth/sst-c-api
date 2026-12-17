@@ -319,4 +319,4 @@ static void physical_action_gate(const session_key_t* key, const char* action,
     }
 }
 
-#endif
+#endif  // PHYSICAL_PRESENCE_OPTIONS_H

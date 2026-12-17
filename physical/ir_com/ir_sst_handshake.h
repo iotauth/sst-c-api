@@ -1,5 +1,5 @@
-#ifndef IR_SST_HANDSHAKE_H
-#define IR_SST_HANDSHAKE_H
+#ifndef SST_PHYSICAL_IR_SST_HANDSHAKE_H
+#define SST_PHYSICAL_IR_SST_HANDSHAKE_H
 
 #include "../../src/c_api.h"
 #include "../physical_com/hk.h"
@@ -42,4 +42,4 @@ SST_session_ctx_t* server_secure_comm_setup_via_ir(
 int ir_hk_run_gpio(const session_key_t* key, const hk_config* config,
                    int initiator, hk_result* result);
 
-#endif  // IR_SST_HANDSHAKE_H
+#endif  // SST_PHYSICAL_IR_SST_HANDSHAKE_H

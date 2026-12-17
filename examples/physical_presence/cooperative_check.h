@@ -936,4 +936,4 @@ static int verify_cooperative(SST_session_ctx_t* session, int initiator,
     }
     return all_passed;
 }
-#endif
+#endif  // PHYSICAL_PRESENCE_COOPERATIVE_CHECK_H

@@ -1,5 +1,5 @@
-#ifndef LIFI_SST_HANDSHAKE_H
-#define LIFI_SST_HANDSHAKE_H
+#ifndef SST_PHYSICAL_LIFI_SST_HANDSHAKE_H
+#define SST_PHYSICAL_LIFI_SST_HANDSHAKE_H
 
 #include "../../src/c_api.h"
 #include "../physical_com/hk.h"
@@ -49,4 +49,4 @@ SST_session_ctx_t* server_secure_comm_setup_via_lifi(
 int lifi_hk_run_gpio(const session_key_t* key, const hk_config* config,
                      int initiator, hk_result* result);
 
-#endif  // LIFI_SST_HANDSHAKE_H
+#endif  // SST_PHYSICAL_LIFI_SST_HANDSHAKE_H

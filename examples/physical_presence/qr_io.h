@@ -90,4 +90,4 @@ static int qr_display_entity_id(const char* id) {
     return 0;
 }
 
-#endif
+#endif  // PHYSICAL_PRESENCE_QR_IO_H

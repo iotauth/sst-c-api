@@ -158,4 +158,4 @@ static int verify_humidity_local(const char* challenge, const char* dev) {
                             "HUM=", "humidity_pct", 0, 100);
 }
 
-#endif
+#endif  // PHYSICAL_PRESENCE_TEMP_SENSOR_H

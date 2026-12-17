@@ -1,5 +1,5 @@
-#ifndef PHYSICAL_RSSI_CHECK_H
-#define PHYSICAL_RSSI_CHECK_H
+#ifndef SST_PHYSICAL_RSSI_CHECK_H
+#define SST_PHYSICAL_RSSI_CHECK_H
 
 #include <stdint.h>
 
@@ -87,4 +87,4 @@ int rssi_timing_plan_config(const char* plan, const char* method,
 int rssi_run(SST_session_ctx_t* session, const rssi_config* config,
              int initiator, rssi_reader read_rssi, void* reader_ctx,
              rssi_result* result);
-#endif
+#endif  // SST_PHYSICAL_RSSI_CHECK_H

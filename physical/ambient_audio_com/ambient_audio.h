@@ -1,5 +1,5 @@
-#ifndef SST_AMBIENT_AUDIO_H
-#define SST_AMBIENT_AUDIO_H
+#ifndef SST_PHYSICAL_AMBIENT_AUDIO_H
+#define SST_PHYSICAL_AMBIENT_AUDIO_H
 #include <stdint.h>
 
 #include "../../src/c_api.h"
@@ -110,4 +110,4 @@ int ambient_audio_plan_config(const char* plan, ambient_audio_config* config,
 int ambient_audio_run(SST_session_ctx_t* session,
                       const ambient_audio_config* config, int initiator,
                       const ambient_audio_io* io, ambient_audio_result* result);
-#endif
+#endif  // SST_PHYSICAL_AMBIENT_AUDIO_H

@@ -1,5 +1,5 @@
-#ifndef BLE_TIMING_H
-#define BLE_TIMING_H
+#ifndef SST_PHYSICAL_BLE_TIMING_H
+#define SST_PHYSICAL_BLE_TIMING_H
 
 #include <stdint.h>
 
@@ -73,4 +73,4 @@ int ble_timing_run(int sock, const session_key_t* key, int initiator,
 int ble_timing_request_interval(int sock, uint16_t want_units,
                                 uint16_t* got_units);
 
-#endif /* BLE_TIMING_H */
+#endif  // SST_PHYSICAL_BLE_TIMING_H

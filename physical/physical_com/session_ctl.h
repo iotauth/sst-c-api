@@ -1,5 +1,5 @@
-#ifndef PHYSICAL_SESSION_CTL_H
-#define PHYSICAL_SESSION_CTL_H
+#ifndef SST_PHYSICAL_SESSION_CTL_H
+#define SST_PHYSICAL_SESSION_CTL_H
 
 #include <stdint.h>
 #include <sys/time.h>
@@ -38,4 +38,4 @@ typedef struct {
 int session_ctl_timeout_set(int sock, unsigned ms, session_ctl_timeout* t);
 void session_ctl_timeout_restore(int sock, const session_ctl_timeout* t);
 
-#endif
+#endif  // SST_PHYSICAL_SESSION_CTL_H

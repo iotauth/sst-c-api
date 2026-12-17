@@ -1,5 +1,5 @@
-#ifndef SST_ULTRASONIC_ECHO_H
-#define SST_ULTRASONIC_ECHO_H
+#ifndef SST_PHYSICAL_ULTRASONIC_ECHO_H
+#define SST_PHYSICAL_ULTRASONIC_ECHO_H
 #include <stdint.h>
 
 #include "../../src/c_api.h"
@@ -98,4 +98,4 @@ int ultrasonic_echo_run(SST_session_ctx_t* session,
                         const ultrasonic_echo_config* config, int initiator,
                         const ultrasonic_echo_audio* audio,
                         ultrasonic_echo_result* result);
-#endif
+#endif  // SST_PHYSICAL_ULTRASONIC_ECHO_H

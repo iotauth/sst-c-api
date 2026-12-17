@@ -1,5 +1,5 @@
-#ifndef BLE_ADV_RSSI_H
-#define BLE_ADV_RSSI_H
+#ifndef SST_PHYSICAL_BLE_ADV_RSSI_H
+#define SST_PHYSICAL_BLE_ADV_RSSI_H
 #include <stdint.h>
 
 #include "../../src/c_api.h"
@@ -86,4 +86,4 @@ int ble_adv_rssi_run(SST_session_ctx_t* session,
                      const ble_adv_rssi_config* config, int initiator,
                      const ble_adv_radio* radio, ble_adv_rssi_result* result);
 
-#endif
+#endif  // SST_PHYSICAL_BLE_ADV_RSSI_H

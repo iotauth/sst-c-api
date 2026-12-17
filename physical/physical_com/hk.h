@@ -1,5 +1,5 @@
-#ifndef PHYSICAL_HK_H
-#define PHYSICAL_HK_H
+#ifndef SST_PHYSICAL_HK_H
+#define SST_PHYSICAL_HK_H
 #include <stdint.h>
 
 #include "../../src/c_api.h"
@@ -82,4 +82,4 @@ int hk_plan_config(const char* plan, const hk_medium* medium,
 int hk_run(const session_key_t* key, const hk_medium* medium,
            const hk_config* config, int initiator, const hk_io* io,
            hk_result* result);
-#endif
+#endif  // SST_PHYSICAL_HK_H

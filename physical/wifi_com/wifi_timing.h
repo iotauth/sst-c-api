@@ -1,5 +1,5 @@
-#ifndef WIFI_TIMING_H
-#define WIFI_TIMING_H
+#ifndef SST_PHYSICAL_WIFI_TIMING_H
+#define SST_PHYSICAL_WIFI_TIMING_H
 
 #include <stdint.h>
 
@@ -70,4 +70,4 @@ int wifi_timing_run(int sock, const session_key_t* key, int initiator,
                     const wifi_timing_config* config,
                     wifi_timing_result* result);
 
-#endif /* WIFI_TIMING_H */
+#endif  // SST_PHYSICAL_WIFI_TIMING_H

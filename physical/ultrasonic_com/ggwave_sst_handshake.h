@@ -1,5 +1,5 @@
-#ifndef GGWAVE_SST_HANDSHAKE_H
-#define GGWAVE_SST_HANDSHAKE_H
+#ifndef SST_PHYSICAL_GGWAVE_SST_HANDSHAKE_H
+#define SST_PHYSICAL_GGWAVE_SST_HANDSHAKE_H
 
 #include "../../src/c_api.h"
 
@@ -41,4 +41,4 @@ SST_session_ctx_t* server_secure_comm_setup_via_ggwave(
     SST_ctx_t* ctx, const char* mic_device, const char* spk_device,
     session_key_list_t* existing_s_key_list);
 
-#endif  // GGWAVE_SST_HANDSHAKE_H
+#endif  // SST_PHYSICAL_GGWAVE_SST_HANDSHAKE_H

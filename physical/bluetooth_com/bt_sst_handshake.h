@@ -1,5 +1,5 @@
-#ifndef BT_SST_HANDSHAKE_H
-#define BT_SST_HANDSHAKE_H
+#ifndef SST_PHYSICAL_BT_SST_HANDSHAKE_H
+#define SST_PHYSICAL_BT_SST_HANDSHAKE_H
 
 #include "../../src/c_api.h"
 
@@ -29,4 +29,4 @@ SST_session_ctx_t* secure_connect_to_server_via_bt(session_key_t* s_key,
 SST_session_ctx_t* server_secure_comm_setup_via_bt(
     SST_ctx_t* ctx, session_key_list_t* existing_s_key_list);
 
-#endif  // BT_SST_HANDSHAKE_H
+#endif  // SST_PHYSICAL_BT_SST_HANDSHAKE_H

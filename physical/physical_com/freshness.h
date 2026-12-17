@@ -1,5 +1,5 @@
-#ifndef PHYSICAL_FRESHNESS_H
-#define PHYSICAL_FRESHNESS_H
+#ifndef SST_PHYSICAL_FRESHNESS_H
+#define SST_PHYSICAL_FRESHNESS_H
 #include <stdint.h>
 
 #include "../../src/c_api.h"
@@ -130,4 +130,4 @@ gate_decision action_gate_run(const session_key_t* key, const char* action,
                               action_callback start, void* start_ctx,
                               gate_report* report);
 
-#endif
+#endif  // SST_PHYSICAL_FRESHNESS_H

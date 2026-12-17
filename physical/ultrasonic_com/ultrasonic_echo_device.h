@@ -1,5 +1,5 @@
-#ifndef SST_ULTRASONIC_AUDIO_H
-#define SST_ULTRASONIC_AUDIO_H
+#ifndef SST_PHYSICAL_ULTRASONIC_ECHO_DEVICE_H
+#define SST_PHYSICAL_ULTRASONIC_ECHO_DEVICE_H
 
 #include "ultrasonic_echo.h"
 
@@ -17,4 +17,4 @@ void ultrasonic_echo_device_close(ultrasonic_echo_device* audio);
 void ultrasonic_echo_device_bind(ultrasonic_echo_device* audio,
                                  ultrasonic_echo_audio* io);
 
-#endif
+#endif  // SST_PHYSICAL_ULTRASONIC_ECHO_DEVICE_H

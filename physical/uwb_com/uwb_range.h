@@ -1,5 +1,5 @@
-#ifndef UWB_RANGE_H
-#define UWB_RANGE_H
+#ifndef SST_PHYSICAL_UWB_RANGE_H
+#define SST_PHYSICAL_UWB_RANGE_H
 
 #include <stdint.h>
 
@@ -82,4 +82,4 @@ int uwb_range_session_params(const session_key_t* key, unsigned direction,
 int uwb_range_run(SST_session_ctx_t* session, const uwb_range_config* config,
                   int initiator, const uwb_range_radio* radio,
                   uwb_range_result* result);
-#endif
+#endif  // SST_PHYSICAL_UWB_RANGE_H

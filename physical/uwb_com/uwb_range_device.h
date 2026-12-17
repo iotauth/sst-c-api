@@ -1,5 +1,5 @@
-#ifndef UWB_CLI_DEV_H
-#define UWB_CLI_DEV_H
+#ifndef SST_PHYSICAL_UWB_RANGE_DEVICE_H
+#define SST_PHYSICAL_UWB_RANGE_DEVICE_H
 
 #include "uwb_range.h"
 
@@ -16,4 +16,4 @@ uwb_range_device* uwb_range_device_open(const char* device);
 void uwb_range_device_close(uwb_range_device* cli);
 void uwb_range_device_bind(uwb_range_device* cli, uwb_range_radio* radio);
 
-#endif
+#endif  // SST_PHYSICAL_UWB_RANGE_DEVICE_H

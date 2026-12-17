@@ -1,5 +1,5 @@
-#ifndef UWB_LOCATE_H
-#define UWB_LOCATE_H
+#ifndef SST_PHYSICAL_UWB_LOCATE_H
+#define SST_PHYSICAL_UWB_LOCATE_H
 
 #include <stdint.h>
 
@@ -87,4 +87,4 @@ int uwb_locate_run_anchors(SST_session_ctx_t* session,
                            const uwb_locate_config* c,
                            const uwb_range_radio* const* anchor_radios,
                            uwb_locate_result* r);
-#endif
+#endif  // SST_PHYSICAL_UWB_LOCATE_H

@@ -1,5 +1,5 @@
-#ifndef SST_AMBIENT_AUDIO_DEVICE_H
-#define SST_AMBIENT_AUDIO_DEVICE_H
+#ifndef SST_PHYSICAL_AMBIENT_AUDIO_DEVICE_H
+#define SST_PHYSICAL_AMBIENT_AUDIO_DEVICE_H
 
 #include "ambient_audio.h"
 
@@ -16,4 +16,4 @@ void ambient_audio_device_close(ambient_audio_device* device);
 void ambient_audio_device_bind(ambient_audio_device* device,
                                ambient_audio_io* io);
 
-#endif
+#endif  // SST_PHYSICAL_AMBIENT_AUDIO_DEVICE_H

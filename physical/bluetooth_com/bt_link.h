@@ -1,5 +1,5 @@
-#ifndef BT_LINK_H
-#define BT_LINK_H
+#ifndef SST_PHYSICAL_BT_LINK_H
+#define SST_PHYSICAL_BT_LINK_H
 
 #include <stdint.h>
 
@@ -18,4 +18,4 @@ int bt_link_accept(unsigned psm, unsigned timeout_ms);
  * @return the connected socket, or -1. */
 int bt_link_connect(const char* peer, unsigned psm);
 
-#endif
+#endif  // SST_PHYSICAL_BT_LINK_H

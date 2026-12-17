@@ -1,5 +1,5 @@
-#ifndef WIFI_RSSI_H
-#define WIFI_RSSI_H
+#ifndef SST_PHYSICAL_WIFI_RSSI_DEVICE_H
+#define SST_PHYSICAL_WIFI_RSSI_DEVICE_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -98,4 +98,4 @@ int wifi_fresh_begin(wifi_fresh_sampler* s);
  * WIFI_FRESH_TRIES probes). @return 0, or -1 when no new frame came. */
 int wifi_fresh_sample(wifi_fresh_sampler* s, int8_t* rssi);
 
-#endif
+#endif  // SST_PHYSICAL_WIFI_RSSI_DEVICE_H

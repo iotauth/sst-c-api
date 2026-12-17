@@ -1,5 +1,5 @@
-#ifndef PHYSICAL_PLAN_JSON_H
-#define PHYSICAL_PLAN_JSON_H
+#ifndef SST_PHYSICAL_PLAN_JSON_H
+#define SST_PHYSICAL_PLAN_JSON_H
 
 #include <stddef.h>
 
@@ -59,4 +59,4 @@ int plan_json_parse(const char* plan, plan_json* j);
 int plan_check(const char* plan, const char* check, const char* method,
                const char* topology, plan_json* j, int* params);
 
-#endif
+#endif  // SST_PHYSICAL_PLAN_JSON_H

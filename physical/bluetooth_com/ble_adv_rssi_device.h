@@ -1,5 +1,5 @@
-#ifndef BT_ADV_RADIO_H
-#define BT_ADV_RADIO_H
+#ifndef SST_PHYSICAL_BLE_ADV_RSSI_DEVICE_H
+#define SST_PHYSICAL_BLE_ADV_RSSI_DEVICE_H
 
 #include "ble_adv_rssi.h"
 
@@ -15,4 +15,4 @@ void ble_adv_rssi_device_bind(ble_adv_rssi_device* radio, ble_adv_radio* out);
 /* Stops any advertising or scanning it started. */
 void ble_adv_rssi_device_close(ble_adv_rssi_device* radio);
 
-#endif
+#endif  // SST_PHYSICAL_BLE_ADV_RSSI_DEVICE_H
