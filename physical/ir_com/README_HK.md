@@ -85,8 +85,8 @@ leading edge was seen but the pulse was too short or too long) also fails just
 that round: the receiver waits for the pulse to end, so lock-step stays
 aligned, and the threshold bounds how many are tolerated. A missing bit (no
 edge within the window), a pulse that does not end within 10 ms (stuck line),
-framing/MAC error, timeout, or setting mismatch aborts the run; a retry must
-start a new run with fresh nonces. Expired keys are rejected.
+framing/MAC error, or timeout aborts the run; a retry must start a new run
+with fresh nonces. Expired keys are rejected.
 
 GPIO wiring is BCM TX 27 / RX 14, active-low RX, approximately 38 kHz carrier.
 Bit bursts are 300/600 us (wave generation rounds to whole carrier cycles),
@@ -124,9 +124,10 @@ From the root `iotauth` repository:
 
 ```sh
 mvn -f auth/pom.xml test
-cmake -S entity/c/examples/physical_presence -B /tmp/iotauth-hk-build
-cmake --build /tmp/iotauth-hk-build -j
-ctest --test-dir /tmp/iotauth-hk-build --output-on-failure
+cmake -S entity/c/examples/physical_presence \
+      -B entity/c/examples/physical_presence/build
+cmake --build entity/c/examples/physical_presence/build -j
+ctest --test-dir entity/c/examples/physical_presence/build --output-on-failure
 ```
 
 On the Raspberry Pis, pigpio is not an apt package on current Raspberry Pi OS;
@@ -145,8 +146,8 @@ Generate the Auth DB from the reference graph, policy and catalog
 (`examples/generateAll.sh -g configs/physical_presence.graph -po
 policies/physical_presence.json -ch physical_context_challenges/challenges.json`),
 copy the entity credentials to each host, set `host` in the graph to the
-Locker's address, and start Auth. Then, from the physical-presence build
-directory, start the Locker first:
+Locker's address, and start Auth. Then, from
+`entity/c/examples/physical_presence/build`, start the Locker first:
 
 ```sh
 sudo ./locker ../locker.config --comm_type tcp --require-ir-hk   # Locker host

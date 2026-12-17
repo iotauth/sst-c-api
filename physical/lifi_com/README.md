@@ -123,18 +123,22 @@ repository carries, mirroring IR:
   `examples/configs/physical_presence.graph`.
 
 `verify_cooperative()` in `examples/physical_presence/cooperative_check.h`
-dispatches on the plan: `IR` → `ir_hk_run_gpio`, `LIFI` → `lifi_hk_run_gpio`,
+runs, for each requirement in the plan, the one method Auth selected for it.
+For PROXIMITY, `IR` → `ir_hk_run_gpio` and `LIFI` → `lifi_hk_run_gpio`; the
+other methods (ultrasound, BLE/Wi-Fi RSSI, UWB, QR) have their own runners.
 DUMMY or absent → nothing runs and no evidence is recorded (so the action gate
-denies a required check), anything else → fail closed. `--require-ir-hk` /
-`--require-lifi-hk` make any other selection fail, so a catalog that does not
-select the intended medium cannot make a hardware test look successful.
+denies a required check); an unknown or malformed plan → fail closed.
+`--require-ir-hk` / `--require-lifi-hk` make any other selection fail, so a
+catalog that does not select the intended medium cannot make a hardware test
+look successful.
 
 ## Build and run
 
 Library and portable tests (any machine):
 
 ```sh
-cmake -S . -B /tmp/sst-build && cmake --build /tmp/sst-build -j
+cmake -S . -B /tmp/sst-build -DSST_BUILD_PHYSICAL=ON
+cmake --build /tmp/sst-build -j
 ctest --test-dir /tmp/sst-build --output-on-failure   # hk_test covers IR and LiFi
 ```
 

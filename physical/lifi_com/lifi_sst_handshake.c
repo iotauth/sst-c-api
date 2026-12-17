@@ -63,9 +63,8 @@
 #define LIFI_INTER_BIT_GAP_US 5000
 // Lead before a control message so the peer has entered frame RX. Longer
 // than IR's 25 ms because both sides re-init pigpio (~100 ms) between the
-// handshake and the HK phase, and a LiFi INIT frame is only ~0.8 s long, so
-// a missed sync marker is not recovered by the frame's own duration. Paid
-// twice per run.
+// handshake and the HK phase, and a frame whose sync marker is missed is
+// lost. Paid twice per run.
 #define LIFI_CONTROL_LEAD_US 250000
 #define LIFI_MAX_PAYLOAD 255  // fits in the 1-byte length header
 
