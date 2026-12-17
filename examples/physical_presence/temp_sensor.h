@@ -10,6 +10,7 @@
 #include "../../physical/physical_com/freshness.h"
 #include "../../physical/physical_com/plan_json.h"
 #include "../../src/c_common.h"
+#include "physical_options.h"
 
 /* Locker-side target-local environment checks read from an ESP32 (MicroPython)
  * that streams one line per second over USB serial, e.g. "TEMP=24.4 HUM=42"
@@ -123,8 +124,9 @@ static int verify_esp_local(const char* challenge, const char* dev,
                         name, dev);
         return 0;
     }
-    int pass =
-        value >= (double)min_val && (!have_max || value <= (double)max_val);
+    int pass = value >= (double)min_val &&
+               (!have_max || value <= (double)max_val) &&
+               local_check_fresh(&j, ck, observed_us, name);
     if (have_max)
         SST_print_log(
             "%s: method=%s %s=%.1f min=%ld max=%ld dev=%s observed_at_us=%llu "

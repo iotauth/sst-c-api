@@ -94,6 +94,8 @@ static bool execute_check(const char* challenge, const char* check_id) {
                 return false;
             }
         }
+        uint64_t observed_us = 0;
+        freshness_now_us(&observed_us);
         const char* base = getenv("HUMAN_PRESENCE_CMD");
         if (!base || !*base) base = "python3 -m human_presence";
         char cmd[512];
@@ -125,7 +127,7 @@ static bool execute_check(const char* challenge, const char* check_id) {
         }
         // Safety requirement HumanAbsent: the action may proceed only when no
         // person is in the camera-observed region, so a detected person fails.
-        int pass = !present;
+        int pass = !present && local_check_fresh(&j, ck, observed_us, check_id);
         SST_print_log(
             "%s: CAMERA_PERSON person_present=%d confidence=%.3f min=%.3f "
             "requires=absent local=%s",
@@ -223,12 +225,6 @@ int main(int argc, char* argv[]) {
     if (action_evidence_init(&retrieve_evidence, "RETRIEVE_ITEM",
                              &s_key_list->s_key[0])) {
         SST_print_error_exit("Failed to start RETRIEVE_ITEM evidence.");
-    }
-
-    // Local checks can run before the handshake; cooperative checks must
-    // wait until both entities have authenticated with the same session key.
-    if (!execute_check(s_key_list->s_key[0].challenge, "HUMAN_PRESENCE")) {
-        SST_print_error_exit("HUMAN_PRESENCE verification failed.");
     }
 
     // Securely connect to target Locker server. --comm_type picks the
@@ -336,7 +332,12 @@ int main(int argc, char* argv[]) {
                 opts.co.require_method);
         SST_print_log("Robot: cooperative verification did not pass here.");
     }
-    // The gate alone decides, over every check the plan requires.
+    // The local check runs last, right before the gate, so that its
+    // observation is as recent as possible when the action starts.
+    if (!execute_check(s_key_list->s_key[0].challenge, "HUMAN_PRESENCE")) {
+        SST_print_error_exit("HUMAN_PRESENCE verification failed.");
+    }
+    // The gate decides over every check the plan requires.
     physical_action_gate(&session_ctx->s_key, "RETRIEVE_ITEM",
                          &retrieve_evidence);
 
