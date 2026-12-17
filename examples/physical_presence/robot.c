@@ -67,10 +67,10 @@ static bool execute_check(const char* challenge, const char* check_id) {
 
     // Requester-local camera person check: capture one frame and run the
     // OpenCV person detector (entity/python/human_presence). Fail-closed: a
-    // missing person, or any detector/camera error, denies the action.
+    // detected person, or any detector/camera error, denies the action.
     if (strcmp(method, "CAMERA_PERSON") == 0) {
-        // min_confidence (string or number in [0, 1], default 0.5) is
-        // validated before it reaches the shell command below.
+        // min_confidence (string or number in (0, 1], as Auth validates it;
+        // default 0.5) is validated before it reaches the shell command below.
         double min_conf = 0.5;
         int mc =
             params < 0 ? -1 : plan_json_field(&j, params, "min_confidence");
@@ -88,7 +88,7 @@ static bool execute_check(const char* challenge, const char* check_id) {
                 min_conf = strtod(text, &rest);
             }
             if (!rest || rest == text || *rest != '\0' ||
-                !(min_conf >= 0.0 && min_conf <= 1.0)) {
+                !(min_conf > 0.0 && min_conf <= 1.0)) {
                 SST_print_error("%s: plan has invalid min_confidence.",
                                 check_id);
                 return false;

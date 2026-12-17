@@ -29,11 +29,11 @@ foreach(target robot locker)
 endforeach()
 
 # Optional ggwave/ALSA-based ultrasound handshake transport (Linux only, and
-# only when ALSA's dev package is installed and the ggwave submodule has been
-# checked out at ../../physical/ultrasonic_com/ggwave -- e.g. on the Raspberry Pi
-# hardware, not on a development machine like macOS). ggwave itself is built
-# from source here rather than found as a system library, since it's vendored
-# as a submodule and never installed system-wide.
+# only when ALSA's dev package is installed and ggwave has been cloned into
+# ../../physical/ultrasonic_com/ggwave, see ../../physical/README.md -- e.g. on
+# the Raspberry Pi hardware, not on a development machine like macOS). ggwave
+# itself is built from that source tree rather than found as a system library,
+# since it is never installed system-wide.
 find_library(ASOUND_LIB asound)
 set(GGWAVE_SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../physical/ultrasonic_com/ggwave)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND ASOUND_LIB AND EXISTS ${GGWAVE_SRC_DIR}/CMakeLists.txt)

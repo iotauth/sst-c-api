@@ -145,12 +145,6 @@ static int verify_hk(SST_session_ctx_t* session, int initiator,
     }
     hk_result r = {0};
     int rc = run_gpio(&session->s_key, c, initiator, &r);
-    /* Print only after the complete exchange, never inside timed rounds. */
-    for (unsigned i = 0; i < r.completed; ++i) {
-        SST_print_log("%s HK round=%u correct=%u complete_rtt_us=%u timely=%u",
-                      medium->method, i + 1, r.correct[i], r.rtt_us[i],
-                      r.rtt_us[i] <= c->max_delay_us);
-    }
     SST_print_log("%s HK: successes=%u/%u required=%u local=%s result=%s",
                   medium->method, r.successes, c->rounds, required,
                   r.local_pass ? "PASS" : "FAIL", run_result_name(rc));
@@ -158,8 +152,8 @@ static int verify_hk(SST_session_ctx_t* session, int initiator,
     return rc;
 }
 
-/* Auth's plan names both parties; each side checks that against what it
- * already knows before binding its MACs to those names. */
+/* Auth's plan names both parties; each side checks them against what it
+ * already knows before the echo runs. */
 static int verify_ultrasound_echo(SST_session_ctx_t* session, int initiator,
                                   const cooperative_options* o,
                                   const ultrasonic_echo_config* c,
@@ -344,7 +338,8 @@ static void log_rssi_role(const char* name, int initiator,
 /* BLE RSSI from advertising packets that answer a fresh challenge over this
  * session (ble_adv_rssi.h): each sample is a packet the peer sent after this
  * side's challenge, so the challenge time bounds every observation. Uses
- * this host's controller next to the session's own BLE connection. */
+ * this host's Bluetooth controller; the session itself may run over TCP or
+ * Bluetooth. */
 static int verify_ble_rssi(SST_session_ctx_t* session, int initiator,
                            const cooperative_options* o,
                            const ble_adv_rssi_config* c,
@@ -357,8 +352,8 @@ static int verify_ble_rssi(SST_session_ctx_t* session, int initiator,
 #ifdef HAVE_BT_TRANSPORT
     if (session->sock < 0) {
         SST_print_error(
-            "BLE RSSI needs a socket-backed SST session; use --comm_type "
-            "bluetooth.");
+            "BLE RSSI needs a socket-backed SST session; use --comm_type tcp "
+            "or bluetooth.");
         return -1;
     }
     bt_adv_radio* bt = bt_adv_radio_open();
