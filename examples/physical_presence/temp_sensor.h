@@ -83,8 +83,12 @@ static int verify_esp_local(const char* challenge, const char* dev,
         return 0;
     }
     int vp = plan_json_field(&j, 0, "verificationPlan");
-    int ck = vp < 0 ? -1 : plan_json_field(&j, vp, name);
-    if (ck < 0) return 1; /* not in the plan: the action did not require it */
+    int ck = vp < 0 ? vp : plan_json_field(&j, vp, name);
+    if (ck == -1) return 1; /* not in the plan: the action did not require it */
+    if (ck < 0) {
+        SST_print_error("%s: duplicated key in the plan.", name);
+        return 0;
+    }
     int sm = plan_json_field(&j, ck, "selectedMethod");
     int params = sm < 0 ? -1 : plan_json_field(&j, sm, "parameters");
     long min_val = 0;
