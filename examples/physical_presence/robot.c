@@ -40,11 +40,12 @@
 // @param check_id The check to execute, e.g. "HUMAN_PRESENCE". If the plan's
 // verificationPlan has no such check, this is a no-op success (the action
 // didn't require it).
-// @return true if the check passed (or was absent from the plan), false if
-// the plan is malformed, or the check is present but failed or its method is
-// not implemented in this demo.
+// @return true if the check passed (or was absent from the plan, or there is
+// no plan), false if the plan is malformed, or the check is present but failed
+// or its method is not implemented in this demo.
 static bool execute_check(const char* challenge, const char* check_id) {
     plan_json j;
+    if (challenge && !*challenge) return true;  // no plan requires nothing
     if (!challenge || plan_json_parse(challenge, &j)) {
         SST_print_error("%s: could not parse the plan.", check_id);
         return false;
