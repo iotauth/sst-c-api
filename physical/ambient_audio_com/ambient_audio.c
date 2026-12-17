@@ -1,5 +1,6 @@
 #include "ambient_audio.h"
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -242,8 +243,7 @@ int ambient_audio_run(SST_session_ctx_t* session,
                       const ambient_audio_config* config, int initiator,
                       const ambient_audio_io* io, ambient_audio_result* r) {
     unsigned char mine[MSG_PARAMS_SIZE], theirs[MSG_PARAMS_SIZE];
-    char dir[] = "/tmp/ambient_audio_XXXXXX";
-    char local_path[64], peer_path[64];
+    char dir[PATH_MAX], local_path[PATH_MAX + 16], peer_path[PATH_MAX + 16];
     session_ctl_timeout saved = {0};
     int status = -1;
     if (!r) return -1;
@@ -257,9 +257,13 @@ int ambient_audio_run(SST_session_ctx_t* session,
         r->failure = AMBIENT_AUDIO_KEY_EXPIRED;
         return -1;
     }
-    /* A private directory: other local users can neither pre-create the
-     * recordings (e.g. as symlinks) nor swap them before they are compared. */
-    if (!mkdtemp(dir)) {
+    /* A private directory with an unpredictable name, under $TMPDIR: other
+     * local users can neither pre-create the recordings (e.g. as symlinks)
+     * nor swap them before they are compared. */
+    const char* tmp = getenv("TMPDIR");
+    int n = snprintf(dir, sizeof(dir), "%s/ambient_audio_XXXXXX",
+                     tmp && *tmp ? tmp : P_tmpdir);
+    if (n < 0 || (size_t)n >= sizeof(dir) || !mkdtemp(dir)) {
         SST_print_error("Ambient audio: could not create a temp directory.");
         return -1;
     }

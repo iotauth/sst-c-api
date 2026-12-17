@@ -47,9 +47,14 @@ static int device_record(void* ctx, uint64_t start_realtime_us,
     /* -s counts samples, so recording_ms is not rounded to whole seconds. */
     unsigned samples = duration_ms * (AMBIENT_RATE / 1000u);
     char cmd[256];
-    snprintf(cmd, sizeof(cmd),
-             "arecord -D %s -f S16_LE -c 1 -r %d -s %u -t wav %s 2>/dev/null",
-             d->mic, AMBIENT_RATE, samples, out_path);
+    int n = snprintf(
+        cmd, sizeof(cmd),
+        "arecord -D %s -f S16_LE -c 1 -r %d -s %u -t wav %s 2>/dev/null",
+        d->mic, AMBIENT_RATE, samples, out_path);
+    if (n < 0 || (size_t)n >= sizeof(cmd)) {
+        SST_print_error("Ambient audio: the arecord command is too long.");
+        return -1;
+    }
     int rc = system(cmd);
     if (rc != 0) {
         SST_print_error("Ambient audio: arecord failed (device %s).", d->mic);
@@ -70,14 +75,18 @@ static int device_compare(void* ctx, const char* local_path,
     char cmd[512];
     /* Both recordings must span the plan's recording_ms; the tool's own
      * minimum (2.5 s) would reject every shorter plan. */
-    snprintf(cmd, sizeof(cmd),
-             "%s score %s %s --threshold %d.%03d --max-lag-ms %u "
-             "--min-power-dbfs %d --min-duration-s %u.%03u",
-             d->cmd, local_path, peer_path,
-             cfg->similarity_threshold_milli / 1000,
-             cfg->similarity_threshold_milli % 1000, cfg->max_lag_ms,
-             cfg->min_power_dbfs, cfg->recording_ms / 1000,
-             cfg->recording_ms % 1000);
+    int n = snprintf(cmd, sizeof(cmd),
+                     "%s score %s %s --threshold %d.%03d --max-lag-ms %u "
+                     "--min-power-dbfs %d --min-duration-s %u.%03u",
+                     d->cmd, local_path, peer_path,
+                     cfg->similarity_threshold_milli / 1000,
+                     cfg->similarity_threshold_milli % 1000, cfg->max_lag_ms,
+                     cfg->min_power_dbfs, cfg->recording_ms / 1000,
+                     cfg->recording_ms % 1000);
+    if (n < 0 || (size_t)n >= sizeof(cmd)) {
+        SST_print_error("Ambient audio: the compare command is too long.");
+        return -1;
+    }
     FILE* p = popen(cmd, "r");
     if (!p) {
         SST_print_error("Ambient audio: could not run the compare tool.");
