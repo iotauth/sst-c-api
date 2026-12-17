@@ -108,6 +108,9 @@ static void plan_tests(void) {
         "\"freshness_ms\":1,\"selectedMethod\":{\"method\":\"UWB\"}},\"X\":{"
         "\"freshness_ms\":1,\"selectedMethod\":{\"method\":\"UWB\"}}}}",
         "{\"requiredChecks\":[1],\"verificationPlan\":{}}",
+        /* an escaped spelling of requiredChecks */
+        "{\"requiredChecks\":[],\"requiredCheck\\u0073\":[\"X\"],"
+        "\"verificationPlan\":{}}",
     };
     for (size_t i = 0; i < sizeof(bad_plans) / sizeof(*bad_plans); ++i)
         assert(freshness_plan_parse(bad_plans[i], &p) == -1);

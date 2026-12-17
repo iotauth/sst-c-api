@@ -25,7 +25,12 @@ static int value(plan_json* p, unsigned depth) {
             for (;;) {
                 if (close == '}') {
                     space(p);
-                    if (*p->p != '"' || value(p, depth + 1) < 0) return -1;
+                    /* Keys are plain names: an escaped spelling of a key
+                     * would duplicate it unnoticed. */
+                    const char* key = p->p;
+                    if (*p->p != '"' || value(p, depth + 1) < 0 ||
+                        memchr(key, '\\', (size_t)(p->p - key)))
+                        return -1;
                     space(p);
                     if (*p->p++ != ':') return -1;
                 }

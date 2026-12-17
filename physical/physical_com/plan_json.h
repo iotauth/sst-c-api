@@ -7,7 +7,8 @@
  * physical-check method. The whole plan is tokenized once (at most
  * PLAN_JSON_MAX_TOKENS values, nesting depth 16); fields are then looked up
  * only in their owning object, never by substring search, and a duplicated
- * key is an error. */
+ * key is an error. Keys may not contain escapes, so no two spellings of one
+ * key exist. */
 
 #define PLAN_JSON_MAX_TOKENS 512
 
