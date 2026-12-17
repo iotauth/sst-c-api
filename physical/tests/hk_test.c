@@ -236,10 +236,9 @@ static void suite(const hk_medium* m) {
         exchange(e);
         assert(e[0].rc == 1 && e[1].rc == 1 &&
                e[1 - direction].result.successes == 26);
-        /* Each side's rc now reflects only its own measurement of the peer
-         * (no completion exchange coupling the two decisions together
-         * anymore): corrupting e[direction]'s outgoing responses only drags
-         * down e[1-direction]'s tally of e[direction], not the other way
+        /* Each side's rc reflects only its own measurement of the peer:
+         * corrupting e[direction]'s outgoing responses only drags down
+         * e[1-direction]'s tally of e[direction], not the other way
          * around. */
         init(e, 32);
         e[direction].flip = 7;
@@ -293,7 +292,7 @@ static void suite(const hk_medium* m) {
         61; /* Enough successes so far, but not all N rounds. */
     exchange(e);
     assert(e[0].result.successes >= 26 && e[0].rc == -1 && e[1].rc == -1);
-    /* Each side now sends exactly one control message (INIT or READY);
+    /* Each side sends exactly one control message (INIT or READY);
      * corrupting either one in transit (after its own valid tag was
      * already computed) must abort both sides. */
     init(e, 32);
