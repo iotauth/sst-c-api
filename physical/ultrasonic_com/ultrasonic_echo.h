@@ -68,8 +68,9 @@ typedef struct {
     /* Drops buffered capture and decoder state and starts capturing, so
      * the next rx_until sees only audio from this point on. */
     int (*rx_begin)(void* ctx);
-    /* Returns the decoded length (>0), or 0 once deadline_us (from
-     * ultrasonic_echo_now_us()) passes without a decode. */
+    /* Returns the decoded length (>0; a longer decode is truncated to
+     * capacity), 0 once deadline_us (from ultrasonic_echo_now_us()) passes
+     * without a decode, or -1 if capture fails. */
     int (*rx_until)(void* ctx, unsigned char* buf, unsigned capacity,
                     uint64_t deadline_us);
     /* Returns after the payload has finished playing. */

@@ -36,9 +36,10 @@ SST_session_ctx_t* secure_connect_to_server_via_ir(session_key_t* s_key);
 SST_session_ctx_t* server_secure_comm_setup_via_ir(
     SST_ctx_t* ctx, session_key_list_t* existing_s_key_list);
 
-// Runs the IR PROXIMITY check (physical_com/hk.h) over the GPIO wiring
-// above. Invoke only after the authenticated SST handshake; initiator = the
-// handshake client. Requires root. @return as hk_run().
+// Runs the IR PROXIMITY check (physical_com/hk.h) over the handshake's fixed
+// GPIO wiring (BCM TX 27 / RX 14). Invoke only after the authenticated SST
+// handshake; initiator = the handshake client. Requires root. @return as
+// hk_run().
 int ir_hk_run_gpio(const session_key_t* key, const hk_config* config,
                    int initiator, hk_result* result);
 

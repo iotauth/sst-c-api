@@ -19,7 +19,7 @@
 
 #define GGWAVE_SAMPLE_RATE 48000
 #define GGWAVE_CHANNELS 1
-#define GGWAVE_TARGET_BIN 224   // centered at 10.5KHz
+#define GGWAVE_TARGET_BIN 224   // starts near 10.5 kHz
 #define GGWAVE_MAX_PAYLOAD 140  // hard cap of GGWAVE_PROTOCOL_ULTRASOUND_FAST
 
 static void setup_ggwave_freq(void) {
