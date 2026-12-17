@@ -122,6 +122,8 @@ typedef void (*action_callback)(void* ctx);
 /* Reads `clock` (freshness_now_us when NULL), evaluates, and on ALLOW calls
  * `start` immediately, with nothing in between; then logs the decision for
  * every check. Never caches a decision: call it right before each start.
+ * A NULL `start` turns ALLOW into GATE_INVALID_PLAN: there is nothing to
+ * start.
  * @return the decision; `start` ran exactly when it is GATE_ALLOW. */
 gate_decision action_gate_run(const session_key_t* key, const char* action,
                               const action_evidence* e, freshness_clock clock,

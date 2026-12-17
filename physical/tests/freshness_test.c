@@ -276,6 +276,9 @@ static void run_tests(void) {
     assert(action_gate_run(&k, "RETRIEVE_ITEM", &e, fake_clock, start, NULL,
                            &r) == GATE_ALLOW);
     assert(started == 1 && r.now_us == fake_now);
+    /* Without an action to start, ALLOW is not reported. */
+    assert(action_gate_run(&k, "RETRIEVE_ITEM", &e, fake_clock, NULL, NULL,
+                           &r) == GATE_INVALID_PLAN);
 
     /* Any delay before the gate counts toward the age: one microsecond later
      * it never starts. */
