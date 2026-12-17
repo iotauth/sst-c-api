@@ -43,6 +43,8 @@ The example also runs checks whose code lives in `examples/physical_presence` an
 
 `DUMMY` needs no hardware. It is never accepted as evidence.
 
+For each check, Auth selects the first method in its catalog (`examples/physical_context_challenges/challenges.json` in the iotauth repository) whose sensors and actuators both endpoints have: those their graph entries register, narrowed for the requester by any `resources` its request names. Catalog order is the priority. To run a particular method, move it ahead of the others, or leave the capabilities that earlier methods need out of the graph. The reference catalog has no `QR` entry; add one under `PROXIMITY` to use it.
+
 ## Installing dependencies
 
 The commands are for Raspberry Pi OS / Debian. Everything except the core build is Linux only. After installing a dependency, rebuild the example: CMake decides at configure time which adapters to compile.
