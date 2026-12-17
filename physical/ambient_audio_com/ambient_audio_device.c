@@ -68,13 +68,16 @@ static int device_compare(void* ctx, const char* local_path,
                           int* peer_power_dbfs) {
     ambient_audio_device* d = ctx;
     char cmd[512];
+    /* Both recordings must span the plan's recording_ms; the tool's own
+     * minimum (2.5 s) would reject every shorter plan. */
     snprintf(cmd, sizeof(cmd),
              "%s score %s %s --threshold %d.%03d --max-lag-ms %u "
-             "--min-power-dbfs %d",
+             "--min-power-dbfs %d --min-duration-s %u.%03u",
              d->cmd, local_path, peer_path,
              cfg->similarity_threshold_milli / 1000,
              cfg->similarity_threshold_milli % 1000, cfg->max_lag_ms,
-             cfg->min_power_dbfs);
+             cfg->min_power_dbfs, cfg->recording_ms / 1000,
+             cfg->recording_ms % 1000);
     FILE* p = popen(cmd, "r");
     if (!p) {
         SST_print_error("Ambient audio: could not run the compare tool.");
