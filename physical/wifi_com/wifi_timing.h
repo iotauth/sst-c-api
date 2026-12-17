@@ -31,7 +31,6 @@
  * and peer processing), not RF airtime or time-of-flight. It rejects relays
  * slower than the configured deadline; it is not a distance bound. */
 
-#define WIFI_TIMING_MODE_DISABLED 0
 #define WIFI_TIMING_MODE_MEASURE 1
 #define WIFI_TIMING_MODE_ENFORCE 2
 
@@ -42,7 +41,7 @@
 #define WIFI_TIMING_DIR_TARGET_VERIFIES 2
 
 typedef struct {
-    int mode;        /* disabled / measure / enforce */
+    int mode;        /* measure / enforce */
     unsigned rounds; /* 1..WIFI_TIMING_MAX_ROUNDS */
     uint64_t
         deadline_us; /* enforce: per-round acceptance deadline (0 if none) */

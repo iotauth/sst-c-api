@@ -161,7 +161,9 @@ static void verify_dir(int sock, const session_key_t* key, unsigned dir,
 int wifi_timing_run(int sock, const session_key_t* key, int initiator,
                     const wifi_timing_config* c, wifi_timing_result* r) {
     if (sock < 0 || !key || !c || !r) return -1;
-    if (c->rounds < 1 || c->rounds > WIFI_TIMING_MAX_ROUNDS ||
+    if ((c->mode != WIFI_TIMING_MODE_MEASURE &&
+         c->mode != WIFI_TIMING_MODE_ENFORCE) ||
+        c->rounds < 1 || c->rounds > WIFI_TIMING_MAX_ROUNDS ||
         c->recv_timeout_us == 0)
         return -1;
     memset(r, 0, sizeof(*r));
