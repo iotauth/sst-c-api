@@ -55,14 +55,13 @@ typedef struct {
 
 /* Runs the mutual authenticated timing exchange over `sock` (a connected BLE
  * L2CAP channel), authenticated with `key` (the existing SST session's keys).
- * initiator = handshake client (verifies first). `role_name` is only for the
- * per-round logs. @return 1 pass (enforce: every round valid and timely;
- * measure: every round valid), 0 completed-without-passing (enforce: a valid
- * response exceeded the deadline), -1 abort (mismatch, auth failure, I/O,
- * receive timeout, or bad configuration). */
+ * initiator = handshake client (verifies first). @return 1 pass (enforce:
+ * every round valid and timely; measure: every round valid), 0
+ * completed-without-passing (enforce: a valid response exceeded the deadline),
+ * -1 abort (mismatch, auth failure, I/O, receive timeout, or bad
+ * configuration). */
 int ble_timing_run(int sock, const session_key_t* key, int initiator,
-                   const char* role_name, const ble_timing_config* config,
-                   ble_timing_result* result);
+                   const ble_timing_config* config, ble_timing_result* result);
 
 /* Requests a connection interval of `want_units` (units of 1.25 ms, e.g. 6 =
  * 7.5 ms) on the LE link carrying `sock` and reads back the negotiated

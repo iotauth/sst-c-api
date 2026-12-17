@@ -17,7 +17,6 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include "../../src/c_common.h"
 #include "../physical_com/freshness.h"
 #include "../physical_com/session_ctl.h"
 
@@ -114,8 +113,8 @@ static int prove_dir(int sock, const session_key_t* key, unsigned dir,
 
 /* This side, as verifier for `dir`: challenge and time each response. */
 static void verify_dir(int sock, const session_key_t* key, unsigned dir,
-                       const ble_timing_config* c, const char* role_name,
-                       ble_timing_result* out, int* aborted) {
+                       const ble_timing_config* c, ble_timing_result* out,
+                       int* aborted) {
     for (unsigned i = 1; i <= c->rounds; ++i) {
         unsigned char chal[BT_CHAL_SIZE], resp[BT_RESP_SIZE],
             expect[BLE_TIMING_TAG_SIZE];
@@ -131,13 +130,9 @@ static void verify_dir(int sock, const session_key_t* key, unsigned dir,
             return;
         }
         uint64_t t0 = 0, t1 = 0, rtt = 0;
-        const char* failure = "none";
-        int valid = 0, within = 0;
         if (freshness_now_us(&t0) || write_all(sock, chal, sizeof(chal))) {
-            failure = "io";
             *aborted = 1;
         } else if (read_exact(sock, resp, sizeof(resp))) {
-            failure = "timeout";
             *aborted = 1;
         } else {
             freshness_now_us(&t1);
@@ -146,47 +141,26 @@ static void verify_dir(int sock, const session_key_t* key, unsigned dir,
             unsigned r_round = resp[BT_HDR + 1] | (resp[BT_HDR + 2] << 8);
             if (resp[0] != 'B' || resp[1] != 'L' || resp[2] != 'R' ||
                 resp[3] != BT_VER || r_dir != dir || r_round != i) {
-                failure = "mismatch";
                 *aborted = 1;
             } else if (bt_tag(key, dir, i, chal + BT_HDR + 3, expect) ||
                        CRYPTO_memcmp(expect, resp + BT_HDR + 3,
                                      BLE_TIMING_TAG_SIZE)) {
-                failure = "auth";
                 *aborted = 1;
             } else {
-                valid = 1;
                 out->valid++;
                 if (out->rounds_completed < BLE_TIMING_MAX_ROUNDS)
                     out->rtt_us[out->rounds_completed] = rtt;
-                within = c->deadline_us && rtt <= c->deadline_us;
-                if (c->deadline_us && within) out->within_deadline++;
-                if (c->deadline_us && !within) failure = "late";
+                if (c->deadline_us && rtt <= c->deadline_us)
+                    out->within_deadline++;
             }
         }
         out->rounds_completed++;
-        if (c->deadline_us)
-            SST_print_log(
-                "BLE TIMING round=%u dir=%u role=verifier mode=%s "
-                "response_time_us=%llu response_valid=%d within_deadline=%d "
-                "deadline_us=%llu failure=%s",
-                i, dir,
-                c->mode == BLE_TIMING_MODE_ENFORCE ? "enforce" : "measure",
-                (unsigned long long)rtt, valid, within,
-                (unsigned long long)c->deadline_us, failure);
-        else
-            SST_print_log(
-                "BLE TIMING round=%u dir=%u role=verifier mode=measure "
-                "response_time_us=%llu response_valid=%d within_deadline=null "
-                "deadline_us=null failure=%s",
-                i, dir, (unsigned long long)rtt, valid, failure);
-        (void)role_name;
         if (*aborted) return;
     }
 }
 
 int ble_timing_run(int sock, const session_key_t* key, int initiator,
-                   const char* role_name, const ble_timing_config* c,
-                   ble_timing_result* r) {
+                   const ble_timing_config* c, ble_timing_result* r) {
     if (sock < 0 || !key || !c || !r) return -1;
     if (c->rounds < 1 || c->rounds > BLE_TIMING_MAX_ROUNDS ||
         c->recv_timeout_us == 0)
@@ -199,8 +173,8 @@ int ble_timing_run(int sock, const session_key_t* key, int initiator,
 
     int aborted = 0;
     if (initiator) {
-        verify_dir(sock, key, BLE_TIMING_DIR_REQUESTER_VERIFIES, c, role_name,
-                   r, &aborted);
+        verify_dir(sock, key, BLE_TIMING_DIR_REQUESTER_VERIFIES, c, r,
+                   &aborted);
         if (!aborted &&
             prove_dir(sock, key, BLE_TIMING_DIR_TARGET_VERIFIES, c->rounds))
             aborted = 1;
@@ -208,8 +182,8 @@ int ble_timing_run(int sock, const session_key_t* key, int initiator,
         if (prove_dir(sock, key, BLE_TIMING_DIR_REQUESTER_VERIFIES, c->rounds))
             aborted = 1;
         if (!aborted)
-            verify_dir(sock, key, BLE_TIMING_DIR_TARGET_VERIFIES, c, role_name,
-                       r, &aborted);
+            verify_dir(sock, key, BLE_TIMING_DIR_TARGET_VERIFIES, c, r,
+                       &aborted);
     }
     session_ctl_timeout_restore(sock, &saved);
 
@@ -241,17 +215,6 @@ int ble_timing_run(int sock, const session_key_t* key, int initiator,
         r->local_pass = 1;
         rc = 1;
     }
-    SST_print_log(
-        "BLE TIMING: role=%s mode=%s rounds=%u valid=%u within_deadline=%u "
-        "min_us=%llu median_us=%llu max_us=%llu deadline_us=%llu result=%s",
-        initiator ? "initiator" : "responder",
-        c->mode == BLE_TIMING_MODE_ENFORCE ? "enforce" : "measure", c->rounds,
-        r->valid, r->within_deadline, (unsigned long long)r->min_rtt_us,
-        (unsigned long long)r->median_rtt_us, (unsigned long long)r->max_rtt_us,
-        (unsigned long long)c->deadline_us,
-        rc == 1   ? "PASS"
-        : rc == 0 ? "FAIL"
-                  : "ABORT");
     return rc;
 }
 

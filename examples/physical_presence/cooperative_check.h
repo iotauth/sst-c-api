@@ -398,7 +398,7 @@ static int verify_ble_rssi(SST_session_ctx_t* session, int initiator,
             enforce ? BLE_TIMING_MODE_ENFORCE : BLE_TIMING_MODE_MEASURE,
             t->rounds, t->deadline_us, t->recv_timeout_us};
         trc = ble_timing_run(o->ble_measure_sock, &session->s_key, initiator,
-                             initiator ? "initiator" : "responder", &tc, &tr);
+                             &tc, &tr);
         SST_print_log(
             "BLE TIMING: mode=%s rounds=%u valid=%u within_deadline=%u "
             "median_rtt_us=%llu deadline_us=%llu negotiated_interval_units=%u "
@@ -494,10 +494,8 @@ static int verify_wifi_rssi(SST_session_ctx_t* session, int initiator,
             enforce ? WIFI_TIMING_MODE_ENFORCE : WIFI_TIMING_MODE_MEASURE,
             t->rounds, t->deadline_us, t->recv_timeout_us};
         wifi_timing_result tr;
-        int trc =
-            wifi_timing_run(o->wifi_measure_sock, &session->s_key, initiator,
-                            initiator ? "initiator" : "responder",
-                            o->wifi_iface, mlocal, peer.peer_ip, &tc, &tr);
+        int trc = wifi_timing_run(o->wifi_measure_sock, &session->s_key,
+                                  initiator, &tc, &tr);
         if (enforce) {
             int combined = (rc < 0 || trc < 0)     ? -1
                            : (rc == 1 && trc == 1) ? 1

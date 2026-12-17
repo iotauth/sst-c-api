@@ -60,15 +60,12 @@ typedef struct {
 
 /* Runs the mutual authenticated timing exchange over `sock` (a connected
  * socket on the measured Wi-Fi link), authenticated with `key` (the existing
- * SST session's keys). initiator = handshake client (verifies first). The
- * context strings are only for the per-round logs. @return 1 pass (enforce:
- * every round valid and timely; measure: every round valid), 0
- * completed-without-passing (enforce: a valid response exceeded the deadline),
- * -1 abort (response mismatch, authentication failure, I/O error, receive
- * timeout, or bad configuration). */
+ * SST session's keys). initiator = handshake client (verifies first).
+ * @return 1 pass (enforce: every round valid and timely; measure: every round
+ * valid), 0 completed-without-passing (enforce: a valid response exceeded the
+ * deadline), -1 abort (response mismatch, authentication failure, I/O error,
+ * receive timeout, or bad configuration). */
 int wifi_timing_run(int sock, const session_key_t* key, int initiator,
-                    const char* role_name, const char* iface,
-                    const char* local_addr, const char* peer_addr,
                     const wifi_timing_config* config,
                     wifi_timing_result* result);
 

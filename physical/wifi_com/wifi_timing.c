@@ -109,11 +109,9 @@ static int prove_dir(int sock, const session_key_t* key, unsigned dir,
 }
 
 /* This side, as verifier for `dir`: challenge and time each response.
- * Logs each round. Sets *aborted on a mismatch/auth/IO/timeout failure. */
+ * Sets *aborted on a mismatch/auth/IO/timeout failure. */
 static void verify_dir(int sock, const session_key_t* key, unsigned dir,
-                       const wifi_timing_config* c, const char* role_name,
-                       const char* iface, const char* local_addr,
-                       const char* peer_addr, wifi_timing_result* out,
+                       const wifi_timing_config* c, wifi_timing_result* out,
                        int* aborted) {
     for (unsigned i = 1; i <= c->rounds; ++i) {
         unsigned char chal[WT_CHAL_SIZE], resp[WT_RESP_SIZE],
@@ -130,14 +128,10 @@ static void verify_dir(int sock, const session_key_t* key, unsigned dir,
             return;
         }
         uint64_t t0 = 0, t1 = 0;
-        const char* failure = "none";
-        int valid = 0, within = 0;
         uint64_t rtt = 0;
         if (freshness_now_us(&t0) || write_all(sock, chal, sizeof(chal))) {
-            failure = "io";
             *aborted = 1;
         } else if (read_exact(sock, resp, sizeof(resp))) {
-            failure = "timeout";
             *aborted = 1; /* no/late response or IO */
         } else {
             freshness_now_us(&t1);
@@ -146,50 +140,25 @@ static void verify_dir(int sock, const session_key_t* key, unsigned dir,
             unsigned r_round = resp[WT_HDR + 1] | (resp[WT_HDR + 2] << 8);
             if (resp[0] != 'W' || resp[1] != 'T' || resp[2] != 'R' ||
                 resp[3] != WT_VER || r_dir != dir || r_round != i) {
-                failure = "mismatch";
                 *aborted = 1;
             } else if (wt_tag(key, dir, i, chal + WT_HDR + 3, expect) ||
                        CRYPTO_memcmp(expect, resp + WT_HDR + 3,
                                      WIFI_TIMING_TAG_SIZE)) {
-                failure = "auth";
                 *aborted = 1;
             } else {
-                valid = 1;
                 out->valid++;
                 if (out->rounds_completed < WIFI_TIMING_MAX_ROUNDS)
                     out->rtt_us[out->rounds_completed] = rtt;
-                within = c->deadline_us && rtt <= c->deadline_us;
-                if (c->deadline_us && within) out->within_deadline++;
-                if (c->deadline_us && !within) failure = "late";
+                if (c->deadline_us && rtt <= c->deadline_us)
+                    out->within_deadline++;
             }
         }
         out->rounds_completed++;
-        if (c->deadline_us)
-            SST_print_log(
-                "WIFI TIMING round=%u dir=%u role=verifier mode=%s "
-                "interface=%s local=%s peer=%s response_time_us=%llu "
-                "response_valid=%d within_deadline=%d deadline_us=%llu "
-                "failure=%s",
-                i, dir,
-                c->mode == WIFI_TIMING_MODE_ENFORCE ? "enforce" : "measure",
-                iface, local_addr, peer_addr, (unsigned long long)rtt, valid,
-                within, (unsigned long long)c->deadline_us, failure);
-        else
-            SST_print_log(
-                "WIFI TIMING round=%u dir=%u role=verifier mode=measure "
-                "interface=%s local=%s peer=%s response_time_us=%llu "
-                "response_valid=%d within_deadline=null deadline_us=null "
-                "failure=%s",
-                i, dir, iface, local_addr, peer_addr, (unsigned long long)rtt,
-                valid, failure);
-        (void)role_name;
         if (*aborted) return;
     }
 }
 
 int wifi_timing_run(int sock, const session_key_t* key, int initiator,
-                    const char* role_name, const char* iface,
-                    const char* local_addr, const char* peer_addr,
                     const wifi_timing_config* c, wifi_timing_result* r) {
     if (sock < 0 || !key || !c || !r) return -1;
     if (c->rounds < 1 || c->rounds > WIFI_TIMING_MAX_ROUNDS ||
@@ -206,8 +175,8 @@ int wifi_timing_run(int sock, const session_key_t* key, int initiator,
 
     int aborted = 0;
     if (initiator) {
-        verify_dir(sock, key, WIFI_TIMING_DIR_REQUESTER_VERIFIES, c, role_name,
-                   iface, local_addr, peer_addr, r, &aborted);
+        verify_dir(sock, key, WIFI_TIMING_DIR_REQUESTER_VERIFIES, c, r,
+                   &aborted);
         if (!aborted &&
             prove_dir(sock, key, WIFI_TIMING_DIR_TARGET_VERIFIES, c->rounds))
             aborted = 1;
@@ -215,8 +184,8 @@ int wifi_timing_run(int sock, const session_key_t* key, int initiator,
         if (prove_dir(sock, key, WIFI_TIMING_DIR_REQUESTER_VERIFIES, c->rounds))
             aborted = 1;
         if (!aborted)
-            verify_dir(sock, key, WIFI_TIMING_DIR_TARGET_VERIFIES, c, role_name,
-                       iface, local_addr, peer_addr, r, &aborted);
+            verify_dir(sock, key, WIFI_TIMING_DIR_TARGET_VERIFIES, c, r,
+                       &aborted);
     }
     session_ctl_timeout_restore(sock, &saved);
 
