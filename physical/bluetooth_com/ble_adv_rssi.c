@@ -1,4 +1,4 @@
-/* Mutual BLE advertising-RSSI check; see ble_adv_rssi.h. */
+// Mutual BLE advertising-RSSI check; see ble_adv_rssi.h.
 #include "ble_adv_rssi.h"
 
 #include <openssl/crypto.h>
@@ -59,13 +59,13 @@ int ble_adv_rssi_tag(const session_key_t* key, unsigned direction,
     return 0;
 }
 
-/* Control messages, inside secure messages: 'B' 'A' version type | body.
- * CHALLENGE: direction | nonce. DONE: direction | verdict | median (i8). */
+// Control messages, inside secure messages: 'B' 'A' version type | body.
+// CHALLENGE: direction | nonce. DONE: direction | verdict | median (i8).
 enum { MSG_CHALLENGE = 1, MSG_DONE = 2 };
 #define MSG_HEADER 4
 #define MSG_CHALLENGE_SIZE (MSG_HEADER + 1 + BLE_ADV_RSSI_NONCE_SIZE)
 #define MSG_DONE_SIZE (MSG_HEADER + 1 + 1 + 1)
-/* Beyond one side's collection window: radio start-up and control I/O. */
+// Beyond one side's collection window: radio start-up and control I/O.
 #define CONTROL_SLACK_MS 15000u
 
 static int send_msg(SST_session_ctx_t* s, unsigned char type,
@@ -76,7 +76,7 @@ static int send_msg(SST_session_ctx_t* s, unsigned char type,
     return session_ctl_send(s, m, MSG_HEADER + len);
 }
 
-/* Reads exactly one secure message of `type` for `direction`. */
+// Reads exactly one secure message of `type` for `direction`.
 static int recv_msg(SST_session_ctx_t* s, unsigned char type,
                     unsigned direction, unsigned char* m, unsigned len) {
     const unsigned char prefix[MSG_HEADER + 1] = {
@@ -88,7 +88,7 @@ static int cmp_i8(const void* a, const void* b) {
     return *(const int8_t*)a - *(const int8_t*)b;
 }
 
-/* This side challenges and measures for `dir`; the peer advertises. */
+// This side challenges and measures for `dir`; the peer advertises.
 static int verify(SST_session_ctx_t* s, const ble_adv_rssi_config* c,
                   const ble_adv_radio* radio, unsigned dir,
                   ble_adv_rssi_result* r) {
@@ -101,8 +101,8 @@ static int verify(SST_session_ctx_t* s, const ble_adv_rssi_config* c,
     if (RAND_bytes(body + 1, BLE_ADV_RSSI_NONCE_SIZE) != 1 ||
         ble_adv_rssi_tag(&s->s_key, dir, body + 1, tag))
         return -1;
-    /* Scanning before the challenge exists, so no answer is missed; no
-     * answer can predate the challenge, so none is stale. */
+    // Scanning before the challenge exists, so no answer is missed; no
+    // answer can predate the challenge, so none is stale.
     if (radio->scan_begin(radio->ctx)) return -1;
     if (freshness_now_us(&r->observed_not_before_us) ||
         send_msg(s, MSG_CHALLENGE, body, sizeof(body)))
@@ -123,7 +123,7 @@ stop:
                                  ? samples[n / 2]
                                  : (samples[n / 2 - 1] + samples[n / 2]) / 2.0;
     }
-    /* Fewer reports than required is a completed, failed check. */
+    // Fewer reports than required is a completed, failed check.
     r->local_pass = n == c->samples && r->median_rssi_dbm >= c->min_rssi_dbm;
     int median =
         n ? (int)(r->median_rssi_dbm + (r->median_rssi_dbm < 0 ? -0.5 : 0.5))
@@ -133,7 +133,7 @@ stop:
     return send_msg(s, MSG_DONE, done, sizeof(done));
 }
 
-/* The peer challenges and measures for `dir`; this side advertises. */
+// The peer challenges and measures for `dir`; this side advertises.
 static int prove(SST_session_ctx_t* s, const ble_adv_radio* radio, unsigned dir,
                  ble_adv_rssi_result* r) {
     unsigned char m[MSG_CHALLENGE_SIZE], tag[BLE_ADV_RSSI_TAG_SIZE];
@@ -166,7 +166,7 @@ int ble_adv_rssi_run(SST_session_ctx_t* session, const ble_adv_rssi_config* c,
         !radio->scan_begin || !radio->scan_next || !radio->scan_stop ||
         !session_key_fresh(&session->s_key))
         return -1;
-    /* The peer may be collecting for up to timeout_ms before it replies. */
+    // The peer may be collecting for up to timeout_ms before it replies.
     session_ctl_timeout saved;
     if (session_ctl_timeout_set(session->sock, c->timeout_ms + CONTROL_SLACK_MS,
                                 &saved))

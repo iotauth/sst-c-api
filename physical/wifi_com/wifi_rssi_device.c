@@ -16,15 +16,15 @@
 #include <unistd.h>
 
 static int valid_iface(const char* iface) {
-    /* iface goes into a command line: interface names only. */
+    // iface goes into a command line: interface names only.
     return iface && *iface && strlen(iface) < IFNAMSIZ &&
            strspn(iface, "abcdefghijklmnopqrstuvwxyz0123456789_-") ==
                strlen(iface);
 }
 
-/* The SSID and passphrase end up in hostapd/wpa_supplicant configuration
- * files: plain tokens of a valid length only (Auth generates both from
- * [A-Za-z0-9]). */
+// The SSID and passphrase end up in hostapd/wpa_supplicant configuration
+// files: plain tokens of a valid length only (Auth generates both from
+// [A-Za-z0-9]).
 static int valid_token(const char* s, size_t min, size_t max) {
     if (!s) return 0;
     size_t n = strlen(s);
@@ -34,7 +34,7 @@ static int valid_token(const char* s, size_t min, size_t max) {
                   "0123456789_-") == n;
 }
 
-/* Clears a secret; volatile, so the stores are not optimized away. */
+// Clears a secret; volatile, so the stores are not optimized away.
 static void wipe(char* p, size_t n) {
     volatile char* v = p;
     while (n--) *v++ = 0;
@@ -45,7 +45,7 @@ int wifi_station_parse(const char* dump, wifi_station_info* out) {
     unsigned long long rx = 0;
     for (const char* line = dump; line && *line;) {
         if (!strncmp(line, "Station ", 8)) ++stations;
-        /* "\tsignal:  \t-17 [-17] dBm"; not "signal avg:". */
+        // "\tsignal:  \t-17 [-17] dBm"; not "signal avg:".
         if (!strncmp(line, "\tsignal:", 8))
             have_signal = sscanf(line + 8, " %d", &signal) == 1;
         if (!strncmp(line, "\trx packets:", 12))
@@ -86,7 +86,7 @@ int wifi_probe_peer(const char* iface, const char* peer_ip) {
     struct in_addr a;
     if (!valid_iface(iface) || !peer_ip || inet_pton(AF_INET, peer_ip, &a) != 1)
         return -1;
-    /* No shell: ping's output is not needed, only that it ran. */
+    // No shell: ping's output is not needed, only that it ran.
     pid_t pid = fork();
     if (pid < 0) return -1;
     if (pid == 0) {
@@ -119,8 +119,8 @@ int wifi_fresh_sample(wifi_fresh_sampler* s, int8_t* rssi) {
         s->probes++;
         if (s->read(s->ctx, &seen)) return -1;
         if (seen.rx_packets <= s->last_rx_packets) continue;
-        /* A new frame was counted. Its RSSI was recorded along with the
-         * count, so this second read returns that frame's or a newer one's. */
+        // A new frame was counted. Its RSSI was recorded along with the
+        // count, so this second read returns that frame's or a newer one's.
         if (s->read(s->ctx, &now) || now.rx_packets < seen.rx_packets)
             return -1;
         *rssi = now.signal_dbm;
@@ -164,11 +164,11 @@ int wifi_rssi_socket_peer(int sock, char* ip, size_t capacity) {
     return 0;
 }
 
-/* ---- Measurement Wi-Fi link: a socket on the dongle link (wifi_link.sh),
- * kept separate from the SST handshake transport. The locker is the AP and
- * listens; the robot is the station and connects. getpeername() on the
- * resulting socket gives each side the other's address on the measured link,
- * replacing any dependency on the handshake socket's peer. ---- */
+// ---- Measurement Wi-Fi link: a socket on the dongle link (wifi_link.sh),
+// kept separate from the SST handshake transport. The locker is the AP and
+// listens; the robot is the station and connects. getpeername() on the
+// resulting socket gives each side the other's address on the measured link,
+// replacing any dependency on the handshake socket's peer. ----
 
 int wifi_iface_ipv4(const char* iface, char* out, size_t n) {
     if (!valid_iface(iface)) return -1;
@@ -194,11 +194,11 @@ int wifi_measure_link_up(const char* script, const char* iface, int is_ap,
         return -1;
     char mins[16], creds[128];
     snprintf(mins, sizeof(mins), "%d", minutes);
-    /* The SSID/passphrase reach the script on a pipe (fd 3), never the command
-     * line or a file, so they appear neither in the process table nor on
-     * disk. The two lines fit in the pipe's buffer, so they are written and
-     * the write end closed before the script starts: it reads them up to EOF,
-     * and an early exit cannot leave this side writing to a closed pipe. */
+    // The SSID/passphrase reach the script on a pipe (fd 3), never the command
+    // line or a file, so they appear neither in the process table nor on
+    // disk. The two lines fit in the pipe's buffer, so they are written and
+    // the write end closed before the script starts: it reads them up to EOF,
+    // and an early exit cannot leave this side writing to a closed pipe.
     int len = snprintf(creds, sizeof(creds), "SSID=%s\nPASSPHRASE=%s\n", ssid,
                        passphrase);
     int fds[2], rc = -1;
@@ -215,8 +215,8 @@ int wifi_measure_link_up(const char* script, const char* iface, int is_ap,
             if (dup2(fds[0], 3) < 0) _exit(127);
             close(fds[0]);
         }
-        /* The script brings up the interface named by WIFI_IFACE: the one
-         * this side then listens or connects and samples on. */
+        // The script brings up the interface named by WIFI_IFACE: the one
+        // this side then listens or connects and samples on.
         setenv("WIFI_IFACE", iface, 1);
         setenv("WIFI_CREDS_FILE", "/dev/fd/3", 1);
         execl(script, script, is_ap ? "ap" : "sta", mins, (char*)NULL);
@@ -232,11 +232,11 @@ out:
     return rc;
 }
 
-/* Ties `fd` to `iface` (SO_BINDTODEVICE; before Linux 5.7 it needs
- * CAP_NET_RAW). Binding to the interface's address is not enough: under
- * Linux's weak host model a packet for a local address is accepted on any
- * interface, so a peer reaching that address over another link would bypass
- * the measured one. @return 0, or -1. */
+// Ties `fd` to `iface` (SO_BINDTODEVICE; before Linux 5.7 it needs
+// CAP_NET_RAW). Binding to the interface's address is not enough: under
+// Linux's weak host model a packet for a local address is accepted on any
+// interface, so a peer reaching that address over another link would bypass
+// the measured one. @return 0, or -1.
 static int bind_to_iface(int fd, const char* iface) {
 #ifdef SO_BINDTODEVICE
     return setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, iface,
@@ -248,12 +248,12 @@ static int bind_to_iface(int fd, const char* iface) {
 #endif
 }
 
-/* Locker side: bind a listener to `iface` and its IPv4 address, and port. The
- * interface must already be up (wifi_measure_link_up). @return 0 and
- * *listen_fd, or -1. */
+// Locker side: bind a listener to `iface` and its IPv4 address, and port. The
+// interface must already be up (wifi_measure_link_up). @return 0 and
+// *listen_fd, or -1.
 int wifi_measure_listen(const char* iface, int port, int* listen_fd) {
     char ip[INET_ADDRSTRLEN];
-    /* The AP address appears a moment after the link comes up. */
+    // The AP address appears a moment after the link comes up.
     int have_ip = -1;
     for (int t = 0; t < 50 && have_ip; ++t) {
         have_ip = wifi_iface_ipv4(iface, ip, sizeof(ip));
@@ -278,18 +278,18 @@ int wifi_measure_listen(const char* iface, int port, int* listen_fd) {
     return 0;
 }
 
-/* Locker side: accept one measurement connection within `timeout_ms`, so a
- * robot that never connects cannot block the locker; report the peer's
- * address on the measured link. @return the connected fd, or -1. */
+// Locker side: accept one measurement connection within `timeout_ms`, so a
+// robot that never connects cannot block the locker; report the peer's
+// address on the measured link. @return the connected fd, or -1.
 int wifi_measure_accept(int listen_fd, unsigned timeout_ms, char* peer_ip,
                         size_t n) {
     struct pollfd p = {.fd = listen_fd, .events = POLLIN};
     if (poll(&p, 1, (int)timeout_ms) != 1) return -1;
     int fd = accept(listen_fd, NULL, NULL);
     if (fd < 0) return -1;
-    /* The timing exchange sends one small frame at a time and waits for the
-     * reply, so disable Nagle: otherwise a direction switch hits a ~40 ms
-     * delayed-ACK/Nagle stall that dominates one round's response time. */
+    // The timing exchange sends one small frame at a time and waits for the
+    // reply, so disable Nagle: otherwise a direction switch hits a ~40 ms
+    // delayed-ACK/Nagle stall that dominates one round's response time.
     int one = 1;
     setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
     if (wifi_rssi_socket_peer(fd, peer_ip, n)) {
@@ -299,9 +299,9 @@ int wifi_measure_accept(int listen_fd, unsigned timeout_ms, char* peer_ip,
     return fd;
 }
 
-/* Robot side: connect from `iface` to the locker's measured-link address,
- * retrying while the link associates. Reports the peer's address on the
- * measured link. @return the connected fd, or -1. */
+// Robot side: connect from `iface` to the locker's measured-link address,
+// retrying while the link associates. Reports the peer's address on the
+// measured link. @return the connected fd, or -1.
 int wifi_measure_connect(const char* iface, const char* host, int port,
                          int retries, char* peer_ip, size_t n) {
     struct sockaddr_in addr;
@@ -318,7 +318,7 @@ int wifi_measure_connect(const char* iface, const char* host, int port,
             return -1;
         }
         if (connect(fd, (struct sockaddr*)&addr, sizeof(addr)) == 0) {
-            int one = 1; /* disable Nagle; see wifi_measure_accept */
+            int one = 1;  // disable Nagle; see wifi_measure_accept
             setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
             if (wifi_rssi_socket_peer(fd, peer_ip, n)) {
                 close(fd);

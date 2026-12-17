@@ -34,46 +34,46 @@
 #endif
 
 typedef struct {
-    /* NULL or a method id ("IR", "LIFI", "ULTRASOUND", "AMBIENT_AUDIO",
-     * "BLE_RSSI", "WIFI_RSSI", "UWB", "UWB_POSITION", "QR"): when set,
-     * verify_cooperative fails unless Auth's plan selected it (DUMMY never
-     * counts), and the run then stops, so a stale catalog cannot make an
-     * intended hardware test appear successful. Never overrides Auth. */
+    // NULL or a method id ("IR", "LIFI", "ULTRASOUND", "AMBIENT_AUDIO",
+    // "BLE_RSSI", "WIFI_RSSI", "UWB", "UWB_POSITION", "QR"): when set,
+    // verify_cooperative fails unless Auth's plan selected it (DUMMY never
+    // counts), and the run then stops, so a stale catalog cannot make an
+    // intended hardware test appear successful. Never overrides Auth.
     const char* require_method;
-    /* ALSA devices: the ultrasound echo uses both, ambient audio the mic. */
+    // ALSA devices: the ultrasound echo uses both, ambient audio the mic.
     const char* mic_device;
     const char* spk_device;
-    const char* local_name;    /* this entity's own name */
-    const char* expected_peer; /* initiator: the target it asked Auth for */
-    const char* uwb_device;    /* UWB board's serial port, NULL: auto */
-    /* UWB_POSITION only: the target's anchor boards, one serial port each, in
-     * the same order as the plan's anchor coordinates. The requester uses just
-     * uwb_device (its single tag). */
+    const char* local_name;     // this entity's own name
+    const char* expected_peer;  // initiator: the target it asked Auth for
+    const char* uwb_device;     // UWB board's serial port, NULL: auto
+    // UWB_POSITION only: the target's anchor boards, one serial port each, in
+    // the same order as the plan's anchor coordinates. The requester uses just
+    // uwb_device (its single tag).
     const char* uwb_anchor_devices[UWB_LOCATE_MAX_ANCHORS];
     int uwb_anchor_count;
-    const char* wifi_iface; /* the Wi-Fi dongle's direct link */
-    /* WIFI_RSSI only, set at run time (not from the plan): the measurement
-     * Wi-Fi link's socket, separate from the handshake transport. The caller
-     * brings the link up and establishes it (locker accepts, robot connects)
-     * before the check. < 0 means no measurement link was set up. */
+    const char* wifi_iface;  // the Wi-Fi dongle's direct link
+    // WIFI_RSSI only, set at run time (not from the plan): the measurement
+    // Wi-Fi link's socket, separate from the handshake transport. The caller
+    // brings the link up and establishes it (locker accepts, robot connects)
+    // before the check. < 0 means no measurement link was set up.
     int wifi_measure_sock;
-    /* BLE_RSSI with the plan's response-time check (rssi_check.h, "timing"):
-     * the local settings of its separate BLE LE L2CAP measurement link. */
-    unsigned ble_timing_psm; /* LE L2CAP PSM for the measurement link */
+    // BLE_RSSI with the plan's response-time check (rssi_check.h, "timing"):
+    // the local settings of its separate BLE LE L2CAP measurement link.
+    unsigned ble_timing_psm;  // LE L2CAP PSM for the measurement link
     unsigned
-        ble_timing_interval_units; /* requested conn interval, 1.25 ms units */
-    /* BLE_RSSI only, set at run time (not from the plan): the BLE L2CAP
-     * measurement link's socket, separate from the handshake/control transport.
-     * The caller establishes it (locker accepts/advertises, robot connects to
-     * the locker's bdaddr) before the check. < 0 means none was set up. The BLE
-     * link being established is NOT by itself proximity or peer authentication;
-     * only the authenticated timing exchange over it counts. */
+        ble_timing_interval_units;  // requested conn interval, 1.25 ms units
+    // BLE_RSSI only, set at run time (not from the plan): the BLE L2CAP
+    // measurement link's socket, separate from the handshake/control transport.
+    // The caller establishes it (locker accepts/advertises, robot connects to
+    // the locker's bdaddr) before the check. < 0 means none was set up. The BLE
+    // link being established is NOT by itself proximity or peer authentication;
+    // only the authenticated timing exchange over it counts.
     int ble_measure_sock;
     uint16_t
-        ble_timing_negotiated_units; /* negotiated conn interval; 0 unknown */
+        ble_timing_negotiated_units;  // negotiated conn interval; 0 unknown
 } cooperative_options;
 
-/* One cooperative method's settings, as read from Auth's plan. */
+// One cooperative method's settings, as read from Auth's plan.
 typedef union {
     hk_config hk;
     struct {
@@ -87,15 +87,15 @@ typedef union {
     struct {
         rssi_config rssi;
         rssi_timing_config timing;
-    } wifi; /* WIFI_RSSI */
+    } wifi;  // WIFI_RSSI
     struct {
         ble_adv_rssi_config rssi;
         rssi_timing_config timing;
     } ble;
     uwb_range_config uwb;
-    uwb_locate_config locate; /* UWB_POSITION */
+    uwb_locate_config locate;  // UWB_POSITION
     struct {
-        unsigned timeout_ms; /* how long the robot waits for the challenge */
+        unsigned timeout_ms;  // how long the robot waits for the challenge
     } qr;
 } cooperative_config;
 
@@ -107,9 +107,9 @@ static const char* peer_report_name(int reported, int pass) {
     return !reported ? "NONE" : pass ? "PASS" : "FAIL";
 }
 
-/* A method's run result (1 pass, 0 completed without passing, -1 aborted)
- * and its own observation interval, as freshness evidence. A lower bound of
- * 0 means it was never taken, so the observation time is unknown. */
+// A method's run result (1 pass, 0 completed without passing, -1 aborted)
+// and its own observation interval, as freshness evidence. A lower bound of
+// 0 means it was never taken, so the observation time is unknown.
 static void set_evidence(physical_evidence* ev, int rc,
                          uint64_t observed_not_before_us,
                          uint64_t collection_completed_us) {
@@ -121,7 +121,7 @@ static void set_evidence(physical_evidence* ev, int rc,
     ev->collection_completed_us = collection_completed_us;
 }
 
-/* IR and LiFi: the shared timed bit exchange over each medium's GPIOs. */
+// IR and LiFi: the shared timed bit exchange over each medium's GPIOs.
 static int verify_hk(SST_session_ctx_t* session, int initiator,
                      const hk_medium* medium, const hk_config* c,
                      physical_evidence* ev) {
@@ -153,8 +153,8 @@ static int verify_hk(SST_session_ctx_t* session, int initiator,
     return rc;
 }
 
-/* Auth's plan names both parties; each side checks them against what it
- * already knows before the method runs. @return 1 if they match. */
+// Auth's plan names both parties; each side checks them against what it
+// already knows before the method runs. @return 1 if they match.
 static int plan_names_match(const char* method, const char* requester,
                             const char* target, int initiator,
                             const cooperative_options* o) {
@@ -191,7 +191,7 @@ static int verify_ultrasound_echo(SST_session_ctx_t* session, int initiator,
             "Ultrasound echo needs the TCP SST session; use --comm_type tcp.");
         return -1;
     }
-    /* Opened before the INIT/READY exchange, outside any timed window. */
+    // Opened before the INIT/READY exchange, outside any timed window.
     ultrasonic_echo_device* audio =
         ultrasonic_echo_device_open(o->mic_device, o->spk_device);
     if (!audio) return -1;
@@ -200,7 +200,7 @@ static int verify_ultrasound_echo(SST_session_ctx_t* session, int initiator,
     ultrasonic_echo_result r;
     int rc = ultrasonic_echo_run(session, c, initiator, &io, &r);
     ultrasonic_echo_device_close(audio);
-    /* Print only after the complete exchange, never inside timed windows. */
+    // Print only after the complete exchange, never inside timed windows.
     SST_print_log(
         "ULTRASOUND ECHO: verified direction=%u (%s) decoded=%d "
         "response_valid=%d elapsed_us=%llu max_response_us=%u timely=%d "
@@ -230,9 +230,9 @@ static int verify_ultrasound_echo(SST_session_ctx_t* session, int initiator,
 #endif
 }
 
-/* Sound-Proof-inspired passive co-location: both sides record the same
- * wall-clock window, exchange recordings over the session, and each compares
- * its own against the peer's with the Python ambient_audio tool. */
+// Sound-Proof-inspired passive co-location: both sides record the same
+// wall-clock window, exchange recordings over the session, and each compares
+// its own against the peer's with the Python ambient_audio tool.
 static int verify_ambient_audio(SST_session_ctx_t* session, int initiator,
                                 const cooperative_options* o,
                                 const ambient_audio_config* c,
@@ -278,7 +278,7 @@ static int verify_ambient_audio(SST_session_ctx_t* session, int initiator,
 #endif
 }
 
-/* The Wi-Fi peer, as wifi_fresh_sampler's radio. */
+// The Wi-Fi peer, as wifi_fresh_sampler's radio.
 typedef struct {
     const char* iface;
     char peer_ip[16];
@@ -294,11 +294,11 @@ static int read_fresh_wifi_rssi(void* sampler, int8_t* rssi) {
     return wifi_fresh_sample(sampler, rssi);
 }
 
-/* Runs the mutual RSSI exchange (rssi_check.h) over samples from this side's
- * own radio. `name` is the log prefix (e.g. "WIFI RSSI").
- * `observed_not_before_us` precedes every sampled frame, or is 0 when the
- * reader cannot tell: then the evidence has no known observation time and a
- * strict freshness gate denies it, even when the RSSI check itself passed. */
+// Runs the mutual RSSI exchange (rssi_check.h) over samples from this side's
+// own radio. `name` is the log prefix (e.g. "WIFI RSSI").
+// `observed_not_before_us` precedes every sampled frame, or is 0 when the
+// reader cannot tell: then the evidence has no known observation time and a
+// strict freshness gate denies it, even when the RSSI check itself passed.
 static int run_rssi_check(SST_session_ctx_t* session, int initiator,
                           const char* name, const rssi_config* c,
                           rssi_reader read, void* reader_ctx,
@@ -334,11 +334,11 @@ static void log_rssi_role(const char* name, int initiator,
                   c->samples, c->interval_ms);
 }
 
-/* BLE RSSI from advertising packets that answer a fresh challenge over this
- * session (ble_adv_rssi.h): each sample is a packet the peer sent after this
- * side's challenge, so the challenge time bounds every observation. Uses
- * this host's Bluetooth controller; the session itself may run over TCP or
- * Bluetooth. */
+// BLE RSSI from advertising packets that answer a fresh challenge over this
+// session (ble_adv_rssi.h): each sample is a packet the peer sent after this
+// side's challenge, so the challenge time bounds every observation. Uses
+// this host's Bluetooth controller; the session itself may run over TCP or
+// Bluetooth.
 static int verify_ble_rssi(SST_session_ctx_t* session, int initiator,
                            const cooperative_options* o,
                            const ble_adv_rssi_config* c,
@@ -372,17 +372,17 @@ static int verify_ble_rssi(SST_session_ctx_t* session, int initiator,
         peer_report_name(r.peer_reported, r.peer_reported_pass),
         run_result_name(rc));
     set_evidence(ev, rc, r.observed_not_before_us, r.collection_completed_us);
-    /* Optional authenticated response-time check over a separate BLE LE L2CAP
-     * measurement link, added after the advertising-RSSI sampling. In enforce
-     * mode it is ANDed with the RSSI outcome; in measure mode it is recorded
-     * only. The measurement link is established by the caller and is
-     * independent of the handshake/control transport, so a relay bridging the
-     * BLE link adds its forwarding delay here. The RSSI observation window is
-     * kept as-is: the timing ran after it and must not make the RSSI look more
-     * recent. */
+    // Optional authenticated response-time check over a separate BLE LE L2CAP
+    // measurement link, added after the advertising-RSSI sampling. In enforce
+    // mode it is ANDed with the RSSI outcome; in measure mode it is recorded
+    // only. The measurement link is established by the caller and is
+    // independent of the handshake/control transport, so a relay bridging the
+    // BLE link adds its forwarding delay here. The RSSI observation window is
+    // kept as-is: the timing ran after it and must not make the RSSI look more
+    // recent.
     ble_timing_result tr;
     memset(&tr, 0, sizeof(tr));
-    int trc = 1; /* disabled: no timing constraint on the verdict */
+    int trc = 1;  // disabled: no timing constraint on the verdict
     if (t->mode != RSSI_TIMING_MODE_DISABLED) {
         int enforce = t->mode == RSSI_TIMING_MODE_ENFORCE;
         if (o->ble_measure_sock < 0) {
@@ -428,21 +428,21 @@ static int verify_ble_rssi(SST_session_ctx_t* session, int initiator,
 #endif
 }
 
-/* Samples the RSSI of the dedicated Wi-Fi measurement link: its socket must
- * run over the dongle (o->wifi_iface), or its RSSI says nothing about the
- * authenticated peer. The driver's RSSI is a cached value, so every
- * sample comes from wifi_fresh_sampler: only RSSI of frames the peer sent
- * after the sampler began, which makes that start the observation time's
- * lower bound. */
+// Samples the RSSI of the dedicated Wi-Fi measurement link: its socket must
+// run over the dongle (o->wifi_iface), or its RSSI says nothing about the
+// authenticated peer. The driver's RSSI is a cached value, so every
+// sample comes from wifi_fresh_sampler: only RSSI of frames the peer sent
+// after the sampler began, which makes that start the observation time's
+// lower bound.
 static int verify_wifi_rssi(SST_session_ctx_t* session, int initiator,
                             const cooperative_options* o, const rssi_config* c,
                             const rssi_timing_config* t,
                             physical_evidence* ev) {
     log_rssi_role("WIFI RSSI", initiator, c);
-    /* Proximity is measured on the dedicated Wi-Fi measurement link, which is
-     * independent of the handshake transport (the handshake may have run over
-     * TCP on another interface). The caller brought the link up and
-     * established this socket (locker accepted, robot connected). */
+    // Proximity is measured on the dedicated Wi-Fi measurement link, which is
+    // independent of the handshake transport (the handshake may have run over
+    // TCP on another interface). The caller brought the link up and
+    // established this socket (locker accepted, robot connected).
     if (o->wifi_measure_sock < 0) {
         SST_print_error(
             "WIFI RSSI needs the measurement Wi-Fi link; none was set up.");
@@ -459,7 +459,7 @@ static int verify_wifi_rssi(SST_session_ctx_t* session, int initiator,
             o->wifi_iface);
         return -1;
     }
-    /* Make the two channels distinguishable in the logs. */
+    // Make the two channels distinguishable in the logs.
     char hiface[32] = "n/a", hpeer[16] = "n/a", mlocal[16] = "n/a";
     if (session->sock >= 0) {
         wifi_rssi_socket_iface(session->sock, hiface, sizeof(hiface));
@@ -479,14 +479,14 @@ static int verify_wifi_rssi(SST_session_ctx_t* session, int initiator,
         return -1;
     }
     rssi_result r;
-    /* RSSI medians are exchanged over the existing SST session (its control
-     * channel); the sampling and the timing responses below are on the
-     * measurement link. */
+    // RSSI medians are exchanged over the existing SST session (its control
+    // channel); the sampling and the timing responses below are on the
+    // measurement link.
     int rc =
         run_rssi_check(session, initiator, "WIFI RSSI", c, read_fresh_wifi_rssi,
                        &sampler, observed_not_before_us, ev, &r);
-    /* Optional authenticated response-time check over the measurement Wi-Fi
-     * link; in enforce mode it is ANDed with the RSSI outcome. */
+    // Optional authenticated response-time check over the measurement Wi-Fi
+    // link; in enforce mode it is ANDed with the RSSI outcome.
     if (t->mode != RSSI_TIMING_MODE_DISABLED) {
         int enforce = t->mode == RSSI_TIMING_MODE_ENFORCE;
         wifi_timing_config tc = {
@@ -508,7 +508,7 @@ static int verify_wifi_rssi(SST_session_ctx_t* session, int initiator,
     return rc;
 }
 
-/* Ranges with the peer's UWB board over this session's TCP socket. */
+// Ranges with the peer's UWB board over this session's TCP socket.
 static int verify_uwb(SST_session_ctx_t* session, int initiator,
                       const cooperative_options* o, const uwb_range_config* c,
                       physical_evidence* ev) {
@@ -540,10 +540,10 @@ static int verify_uwb(SST_session_ctx_t* session, int initiator,
     return rc;
 }
 
-/* Localizes the requester against the target's fixed anchors. The target
- * initiates DS-TWR from each anchor board against the requester's tag (which
- * responds), collects the per-anchor distances, trilaterates and judges; the
- * requester takes the target's authenticated verdict as its own evidence. */
+// Localizes the requester against the target's fixed anchors. The target
+// initiates DS-TWR from each anchor board against the requester's tag (which
+// responds), collects the per-anchor distances, trilaterates and judges; the
+// requester takes the target's authenticated verdict as its own evidence.
 static int verify_uwb_position(SST_session_ctx_t* session, int initiator,
                                const cooperative_options* o,
                                const uwb_locate_config* c,
@@ -601,24 +601,24 @@ static int verify_uwb_position(SST_session_ctx_t* session, int initiator,
     return rc;
 }
 
-/* QR-code cooperative proximity. The robot sends a fresh nonce over the
- * authenticated SST session, the locker shows it as a QR on its framebuffer,
- * and the robot scans it with its camera and accepts only when the decoded
- * payload equals the nonce. The robot then sends its verdict over the session:
- * the locker cannot observe the scan, so it takes the robot's authenticated
- * verdict as its own evidence. Unlike the timing mechanisms it enforces no
- * response deadline, so it does not by itself resist a relay that re-renders
- * the code on a distant display. The robot's observation interval runs from
- * sending the nonce to validating the scan, the locker's from receiving the
- * nonce to receiving the verdict. */
+// QR-code cooperative proximity. The robot sends a fresh nonce over the
+// authenticated SST session, the locker shows it as a QR on its framebuffer,
+// and the robot scans it with its camera and accepts only when the decoded
+// payload equals the nonce. The robot then sends its verdict over the session:
+// the locker cannot observe the scan, so it takes the robot's authenticated
+// verdict as its own evidence. Unlike the timing mechanisms it enforces no
+// response deadline, so it does not by itself resist a relay that re-renders
+// the code on a distant display. The robot's observation interval runs from
+// sending the nonce to validating the scan, the locker's from receiving the
+// nonce to receiving the verdict.
 #define PHYS_QR_PREFIX {'Q', 'R', 'C'}
 #define PHYS_QR_VERDICT_PREFIX {'Q', 'R', 'V'}
-#define PHYS_QR_HEX_LEN 16 /* 8 random bytes, hex-encoded */
-#ifndef QR_STREAM_SCAN     /* set by CMakeLists.txt */
+#define PHYS_QR_HEX_LEN 16  // 8 random bytes, hex-encoded
+#ifndef QR_STREAM_SCAN      // set by CMakeLists.txt
 #define QR_STREAM_SCAN "../qr_stream_scan.py"
 #endif
-/* How much longer than the scan timeout the locker waits for the verdict:
- * the robot's camera start-up and shutdown. */
+// How much longer than the scan timeout the locker waits for the verdict:
+// the robot's camera start-up and shutdown.
 #define PHYS_QR_VERDICT_SLACK_MS 10000
 static int verify_qr(SST_session_ctx_t* session, int initiator,
                      const cooperative_config* c, physical_evidence* ev) {
@@ -631,8 +631,8 @@ static int verify_qr(SST_session_ctx_t* session, int initiator,
         return -1;
     }
     if (!initiator) {
-        /* Locker (responder): receive the robot's fresh nonce, display it as
-         * a QR, and wait for the robot's verdict. */
+        // Locker (responder): receive the robot's fresh nonce, display it as
+        // a QR, and wait for the robot's verdict.
         session_ctl_timeout saved;
         if (session_ctl_timeout_set(session->sock, timeout_ms, &saved))
             return -1;
@@ -670,9 +670,9 @@ static int verify_qr(SST_session_ctx_t* session, int initiator,
         set_evidence(ev, pass, t0, t1);
         return pass;
     }
-    /* Robot (initiator): generate a fresh nonce, send it to the locker, then
-     * wait until that exact code appears on the display in front of the
-     * camera. */
+    // Robot (initiator): generate a fresh nonce, send it to the locker, then
+    // wait until that exact code appears on the display in front of the
+    // camera.
     unsigned char rnd[PHYS_QR_HEX_LEN / 2];
     FILE* u = fopen("/dev/urandom", "rb");
     if (!u || fread(rnd, 1, sizeof(rnd), u) != sizeof(rnd)) {
@@ -694,9 +694,9 @@ static int verify_qr(SST_session_ctx_t* session, int initiator,
         return -1;
     }
     char scanned[128] = {0};
-    /* qr_stream_scan.py keeps one camera stream running and decodes its
-     * frames until the code equals the nonce or the plan's timeout expires,
-     * so the camera does not restart for each attempt. */
+    // qr_stream_scan.py keeps one camera stream running and decodes its
+    // frames until the code equals the nonce or the plan's timeout expires,
+    // so the camera does not restart for each attempt.
     char cmd[512];
     int len = snprintf(cmd, sizeof(cmd), "python3 '%s' %s %u 2>/dev/null",
                        QR_STREAM_SCAN, expected, timeout_ms);
@@ -725,12 +725,12 @@ static int verify_qr(SST_session_ctx_t* session, int initiator,
     return match ? 1 : 0;
 }
 
-/* Every cooperative method an endpoint can run: the physical requirement it
- * verifies (e.g. "PROXIMITY"), its method id, how to read its settings from the
- * plan (1 selected, 0 absent/DUMMY, -1 malformed or another method of the same
- * requirement), and how to run it once selected (1 pass, 0 fail, -1 aborted,
- * with its evidence). Several methods can share a requirement; Auth selects one
- * per requirement, so the others return -1 and the runner tries the next. */
+// Every cooperative method an endpoint can run: the physical requirement it
+// verifies (e.g. "PROXIMITY"), its method id, how to read its settings from the
+// plan (1 selected, 0 absent/DUMMY, -1 malformed or another method of the same
+// requirement), and how to run it once selected (1 pass, 0 fail, -1 aborted,
+// with its evidence). Several methods can share a requirement; Auth selects one
+// per requirement, so the others return -1 and the runner tries the next.
 typedef struct {
     const char* requirement;
     const char* id;
@@ -775,7 +775,7 @@ static int select_qr(const char* plan, cooperative_config* c) {
     int params;
     int rc = plan_check(plan, "PROXIMITY", "QR", "MUTUAL", &j, &params);
     if (rc != 1) return rc;
-    long timeout = 20000; /* default if the plan omits timeout_ms */
+    long timeout = 20000;  // default if the plan omits timeout_ms
     int field = plan_json_field(&j, params, "timeout_ms");
     if (params < -1 || (params >= 0 && j.t[params].type != '{') ||
         (field != -1 && plan_json_int(&j, field, 1, 120000, &timeout)))
@@ -836,9 +836,9 @@ static int run_qr(SST_session_ctx_t* s, int initiator,
     return verify_qr(s, initiator, c, ev);
 }
 
-/* Candidate methods grouped by physical requirement. Methods of the same
- * requirement are alternatives (Auth selects one); different requirements are
- * verified and recorded independently and never substitute for one another. */
+// Candidate methods grouped by physical requirement. Methods of the same
+// requirement are alternatives (Auth selects one); different requirements are
+// verified and recorded independently and never substitute for one another.
 static const cooperative_method COOPERATIVE_METHODS[] = {
     {"PROXIMITY", "IR", select_ir, run_ir},
     {"PROXIMITY", "LIFI", select_lifi, run_lifi},
@@ -853,16 +853,16 @@ static const cooperative_method COOPERATIVE_METHODS[] = {
      run_ambient},
 };
 
-/* The distinct cooperative requirements, in execution order. Both endpoints
- * iterate this same order so their sequential exchanges stay aligned. */
+// The distinct cooperative requirements, in execution order. Both endpoints
+// iterate this same order so their sequential exchanges stay aligned.
 static const char* const COOPERATIVE_REQUIREMENTS[] = {
     "PROXIMITY", "POSITION_IN_REGION", "SHARED_ACOUSTIC_ENVIRONMENT"};
 
-/* Runs one cooperative requirement: selects the single method Auth chose for it
- * (other candidates of the same requirement return -1), runs it, and records
- * the result under the requirement id. @return 1 passed, 0 nothing to run
- * (absent or DUMMY), -1 required but unsupported/malformed or the run did not
- * pass. *ran_method, when non-NULL and a method ran, receives its id. */
+// Runs one cooperative requirement: selects the single method Auth chose for it
+// (other candidates of the same requirement return -1), runs it, and records
+// the result under the requirement id. @return 1 passed, 0 nothing to run
+// (absent or DUMMY), -1 required but unsupported/malformed or the run did not
+// pass. *ran_method, when non-NULL and a method ran, receives its id.
 static int verify_requirement(SST_session_ctx_t* session, int initiator,
                               const cooperative_options* opts,
                               action_evidence* evidence,
@@ -881,7 +881,7 @@ static int verify_requirement(SST_session_ctx_t* session, int initiator,
             selected = &COOPERATIVE_METHODS[i];
             config = c;
         }
-        malformed |= rc < 0; /* -1 for the other methods of this requirement */
+        malformed |= rc < 0;  // -1 for the other methods of this requirement
     }
     if (!selected) {
         if (malformed) {
@@ -889,7 +889,7 @@ static int verify_requirement(SST_session_ctx_t* session, int initiator,
                             requirement);
             return -1;
         }
-        return 0; /* requirement absent or DUMMY: nothing to run */
+        return 0;  // requirement absent or DUMMY: nothing to run
     }
     if (ran_method) *ran_method = selected->id;
     physical_evidence ev = {0};
@@ -909,12 +909,12 @@ static int verify_requirement(SST_session_ctx_t* session, int initiator,
     return rc == 1 ? 1 : -1;
 }
 
-/* Called after handshake for every transport; Auth's verificationPlan decides
- * which cooperative requirements run. Each present requirement is executed in
- * COOPERATIVE_REQUIREMENTS order and recorded under its own id; a requirement
- * is never substituted by another. The action gate separately enforces which of
- * these this action requires and their freshness.
- * @return 1 when every cooperative requirement that ran passed, 0 otherwise. */
+// Called after handshake for every transport; Auth's verificationPlan decides
+// which cooperative requirements run. Each present requirement is executed in
+// COOPERATIVE_REQUIREMENTS order and recorded under its own id; a requirement
+// is never substituted by another. The action gate separately enforces which of
+// these this action requires and their freshness.
+// @return 1 when every cooperative requirement that ran passed, 0 otherwise.
 static int verify_cooperative(SST_session_ctx_t* session, int initiator,
                               const cooperative_options* opts,
                               action_evidence* evidence) {

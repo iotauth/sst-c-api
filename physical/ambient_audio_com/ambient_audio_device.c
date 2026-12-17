@@ -12,12 +12,12 @@
 #include "../../src/c_common.h"
 #include "../physical_com/freshness.h"
 
-/* ALSA capture format, matching the Python tool's expectation. */
+// ALSA capture format, matching the Python tool's expectation.
 #define AMBIENT_RATE 48000
 
 struct ambient_audio_device {
     char mic[64];
-    char cmd[256]; /* Python compare command prefix */
+    char cmd[256];  // Python compare command prefix
 };
 
 ambient_audio_device* ambient_audio_device_open(const char* mic_device) {
@@ -32,8 +32,8 @@ ambient_audio_device* ambient_audio_device_open(const char* mic_device) {
 
 void ambient_audio_device_close(ambient_audio_device* d) { free(d); }
 
-/* Sleeps until the agreed wall-clock start, then records with arecord. The
- * observation lower bound is taken on CLOCK_MONOTONIC just before capture. */
+// Sleeps until the agreed wall-clock start, then records with arecord. The
+// observation lower bound is taken on CLOCK_MONOTONIC just before capture.
 static int device_record(void* ctx, uint64_t start_realtime_us,
                          unsigned duration_ms, const char* out_path,
                          uint64_t* observed_not_before_us) {
@@ -44,7 +44,7 @@ static int device_record(void* ctx, uint64_t start_realtime_us,
     while (clock_nanosleep(CLOCK_REALTIME, TIMER_ABSTIME, &target, NULL) ==
            EINTR);
     if (freshness_now_us(observed_not_before_us)) return -1;
-    /* -s counts samples, so recording_ms is not rounded to whole seconds. */
+    // -s counts samples, so recording_ms is not rounded to whole seconds.
     unsigned samples = duration_ms * (AMBIENT_RATE / 1000u);
     char cmd[256];
     int n = snprintf(
@@ -63,8 +63,8 @@ static int device_record(void* ctx, uint64_t start_realtime_us,
     return 0;
 }
 
-/* Runs the Python compare tool and reads its single result line:
- * "<score_milli> <valid> <accepted> <a_power_dbfs> <b_power_dbfs>". */
+// Runs the Python compare tool and reads its single result line:
+// "<score_milli> <valid> <accepted> <a_power_dbfs> <b_power_dbfs>".
 static int device_compare(void* ctx, const char* local_path,
                           const char* peer_path,
                           const ambient_audio_config* cfg,
@@ -73,8 +73,8 @@ static int device_compare(void* ctx, const char* local_path,
                           int* peer_power_dbfs) {
     ambient_audio_device* d = ctx;
     char cmd[512];
-    /* Both recordings must span the plan's recording_ms; the tool's own
-     * minimum (2.5 s) would reject every shorter plan. */
+    // Both recordings must span the plan's recording_ms; the tool's own
+    // minimum (2.5 s) would reject every shorter plan.
     int n = snprintf(cmd, sizeof(cmd),
                      "%s score %s %s --threshold %d.%03d --max-lag-ms %u "
                      "--min-power-dbfs %d --min-duration-s %u.%03u",

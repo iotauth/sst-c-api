@@ -1,6 +1,6 @@
-/* Portable test for the mutual RSSI check (WIFI_RSSI): real SST
- * secure messages over a socketpair, with RSSI readings scripted per endpoint.
- * Checks plan parsing and protocol logic only, not radio behaviour. */
+// Portable test for the mutual RSSI check (WIFI_RSSI): real SST
+// secure messages over a socketpair, with RSSI readings scripted per endpoint.
+// Checks plan parsing and protocol logic only, not radio behaviour.
 #include "../physical_com/rssi_check.h"
 
 #include <assert.h>
@@ -15,8 +15,8 @@ typedef struct {
     SST_session_ctx_t session;
     rssi_config config;
     int initiator, rc;
-    int8_t rssi;    /* every reading returns this */
-    int fail_after; /* 0: never; n: the n-th read fails */
+    int8_t rssi;     // every reading returns this
+    int fail_after;  // 0: never; n: the n-th read fails
     int reads;
     rssi_result result;
 } endpoint;
@@ -32,7 +32,7 @@ static void* run_endpoint(void* ctx) {
     endpoint* e = ctx;
     e->rc = rssi_run(&e->session, &e->config, e->initiator, read_rssi, e,
                      &e->result);
-    /* An aborting side must not leave its peer waiting on the socket. */
+    // An aborting side must not leave its peer waiting on the socket.
     if (e->rc < 0) shutdown(e->session.sock, SHUT_RDWR);
     return NULL;
 }
@@ -81,7 +81,7 @@ static const char* plan_with(const char* method, const char* params) {
     return plan_in("MUTUAL", method, params);
 }
 
-/* Each RSSI method reads only its own plan entry. */
+// Each RSSI method reads only its own plan entry.
 static void plan_tests(const char* method, const char* other) {
     static const char good[] =
         "{\"min_rssi_dbm\":-60,\"samples\":20,\"interval_ms\":100}";
@@ -91,7 +91,7 @@ static void plan_tests(const char* method, const char* other) {
     assert(rssi_plan_config(plan_with("DUMMY", "{}"), method, &c) == 0);
     assert(rssi_plan_config("{\"requiredChecks\":[],\"verificationPlan\":{}}",
                             method, &c) == 0);
-    /* Another medium's method is not ours to accept, even another RSSI one. */
+    // Another medium's method is not ours to accept, even another RSSI one.
     assert(rssi_plan_config(plan_with(other, good), method, &c) == -1);
     assert(rssi_plan_config(
                plan_with("ULTRASOUND",
@@ -111,15 +111,15 @@ static void plan_tests(const char* method, const char* other) {
     };
     for (unsigned i = 0; i < sizeof(bad) / sizeof(*bad); ++i)
         assert(rssi_plan_config(plan_with(method, bad[i]), method, &c) == -1);
-    /* Required but missing, and a non-mutual topology, both reject. */
+    // Required but missing, and a non-mutual topology, both reject.
     assert(rssi_plan_config(
                "{\"requiredChecks\":[\"PROXIMITY\"],\"verificationPlan\":{}}",
                method, &c) == -1);
     assert(rssi_plan_config(plan_in("LOCAL", method, good), method, &c) == -1);
 }
 
-/* The optional response-time check, read the same way for both RSSI
- * methods; other parameters are left to the method's own parser. */
+// The optional response-time check, read the same way for both RSSI
+// methods; other parameters are left to the method's own parser.
 static void timing_plan_tests(const char* method) {
     static const char prefix[] = "{\"min_rssi_dbm\":-60,\"samples\":20,";
     char params[512];
@@ -142,10 +142,10 @@ static void timing_plan_tests(const char* method) {
            t.deadline_us == 0);
     assert(rssi_timing_plan_config(plan_with("DUMMY", "{}"), method, &t) == 0);
     const char* bad[] = {
-        /* enforce without a deadline */
+        // enforce without a deadline
         "\"timing\":{\"mode\":\"enforce\",\"rounds\":20,"
         "\"recv_timeout_us\":500000}",
-        /* deadline beyond the receive timeout */
+        // deadline beyond the receive timeout
         "\"timing\":{\"mode\":\"enforce\",\"rounds\":20,"
         "\"recv_timeout_us\":1000,\"deadline_us\":1001}",
         "\"timing\":{\"mode\":\"measure\",\"rounds\":20,"
@@ -173,14 +173,14 @@ static void timing_plan_tests(const char* method) {
 }
 
 int main(void) {
-    /* A side writing to a peer that already aborted must see EPIPE. */
+    // A side writing to a peer that already aborted must see EPIPE.
     signal(SIGPIPE, SIG_IGN);
     plan_tests("WIFI_RSSI", "BLE_RSSI");
     timing_plan_tests("WIFI_RSSI");
     timing_plan_tests("BLE_RSSI");
     endpoint e[2];
 
-    /* Both near: both pass, each sees the other's report. */
+    // Both near: both pass, each sees the other's report.
     init(e);
     e[1].rssi = -45;
     exchange(e);
@@ -190,29 +190,29 @@ int main(void) {
            e[0].result.peer_median_rssi_dbm == -45);
     assert(e[1].result.peer_median_rssi_dbm == -40);
 
-    /* One side weak: only that side fails; the other's own check stands. */
+    // One side weak: only that side fails; the other's own check stands.
     init(e);
     e[1].rssi = -75;
     exchange(e);
     assert(e[0].rc == 1 && e[1].rc == 0);
     assert(!e[0].result.peer_reported_pass && e[1].result.peer_reported_pass);
 
-    /* Exactly at the threshold passes. */
+    // Exactly at the threshold passes.
     init(e);
     e[0].rssi = e[1].rssi = -60;
     exchange(e);
     assert(e[0].rc == 1 && e[1].rc == 1);
 
-    /* An RSSI read failure aborts that side before it sends a report, so
-     * the peer's report exchange fails too: at once here, because the
-     * harness shuts the aborting side's socket down, and otherwise at the
-     * peer's receive timeout. */
+    // An RSSI read failure aborts that side before it sends a report, so
+    // the peer's report exchange fails too: at once here, because the
+    // harness shuts the aborting side's socket down, and otherwise at the
+    // peer's receive timeout.
     init(e);
     e[1].fail_after = 3;
     exchange(e);
     assert(e[1].rc == -1 && e[1].result.samples == 2 && e[0].rc == -1);
 
-    /* Invalid config is rejected before anything is sent. */
+    // Invalid config is rejected before anything is sent.
     init(e);
     e[0].config.samples = 0;
     e[1].config.samples = 0;

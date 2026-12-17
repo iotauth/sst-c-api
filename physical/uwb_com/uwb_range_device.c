@@ -17,17 +17,17 @@
 #define DEVICE_GLOB \
     "/dev/serial/by-id/usb-Nordic_Semiconductor_nRF52_USB_Product_*"
 #define CMD_TIMEOUT_MS 3000
-/* FiRa DS-TWR, BPRF set 4, 2400 rstu slots, 200 ms ranging period, 25-slot
- * rounds, deferred DS-TWR, unicast, no round hopping, initiator 0,
- * responder 1. The session ID and vupper64 are filled in per direction. */
+// FiRa DS-TWR, BPRF set 4, 2400 rstu slots, 200 ms ranging period, 25-slot
+// rounds, deferred DS-TWR, unicast, no round hopping, initiator 0,
+// responder 1. The session ID and vupper64 are filled in per direction.
 #define FIRA_FMT "%s 4 2400 200 25 2 %u %s 0 0 0 1"
 
 struct uwb_range_device {
     int fd;
     char buf[1024];
     size_t len;
-    /* While responding, the board keeps printing results nobody waits
-     * for; this drains them so the USB serial buffer never fills up. */
+    // While responding, the board keeps printing results nobody waits
+    // for; this drains them so the USB serial buffer never fills up.
     pthread_t drain;
     int draining;
     volatile int stop_drain;
@@ -55,8 +55,8 @@ static int send_line(uwb_range_device* c, const char* line) {
     return 0;
 }
 
-/* Next complete line (without CR/LF) into `line`, waiting until deadline.
- * @return 1 for a line, 0 on timeout, -1 on error. */
+// Next complete line (without CR/LF) into `line`, waiting until deadline.
+// @return 1 for a line, 0 on timeout, -1 on error.
 static int read_line(uwb_range_device* c, char* line, size_t cap,
                      uint64_t deadline) {
     for (;;) {
@@ -71,7 +71,7 @@ static int read_line(uwb_range_device* c, char* line, size_t cap,
             c->len -= n + 1;
             return 1;
         }
-        if (c->len == sizeof(c->buf)) c->len = 0; /* overlong line: drop */
+        if (c->len == sizeof(c->buf)) c->len = 0;  // overlong line: drop
         uint64_t t = now_ms();
         if (t >= deadline) return 0;
         struct pollfd p = {.fd = c->fd, .events = POLLIN};
@@ -80,14 +80,14 @@ static int read_line(uwb_range_device* c, char* line, size_t cap,
         if (r <= 0) continue;
         ssize_t got = read(c->fd, c->buf + c->len, sizeof(c->buf) - c->len);
         if (got < 0 && errno != EAGAIN && errno != EINTR) return -1;
-        if (got == 0) return -1; /* device gone */
+        if (got == 0) return -1;  // device gone
         if (got > 0) c->len += (size_t)got;
     }
 }
 
 #define CMD_REJECTED (-2)
-/* Sends a command and waits for the CLI's "ok".
- * @return 0, CMD_REJECTED for an "error ..." reply, or -1. */
+// Sends a command and waits for the CLI's "ok".
+// @return 0, CMD_REJECTED for an "error ..." reply, or -1.
 static int command(uwb_range_device* c, const char* cmd) {
     char line[512];
     if (send_line(c, cmd)) return -1;
@@ -100,9 +100,9 @@ static int command(uwb_range_device* c, const char* cmd) {
     return -1;
 }
 
-/* "stop" is acknowledged at once, but the FiRa session only ends ~100 ms
- * later ({"Session Stopped":...}); until then a new INITF/RESPF is refused
- * with "error incompatible mode", so it is retried for a while. */
+// "stop" is acknowledged at once, but the FiRa session only ends ~100 ms
+// later ({"Session Stopped":...}); until then a new INITF/RESPF is refused
+// with "error incompatible mode", so it is retried for a while.
 #define START_RETRY_MS 100
 #define START_RETRIES 20
 
@@ -152,8 +152,8 @@ static int respond(void* ctx, const uwb_range_session* s) {
     return 0;
 }
 
-/* Collects distances from result lines such as
- * {"Block":3, "results":[{"Addr":"0x0001","Status":"Ok","D_cm":62,...}]} */
+// Collects distances from result lines such as
+// {"Block":3, "results":[{"Addr":"0x0001","Status":"Ok","D_cm":62,...}]}
 static int initiate(void* ctx, const uwb_range_session* s, unsigned samples,
                     unsigned timeout_ms, int* distances_cm) {
     uwb_range_device* c = ctx;

@@ -12,10 +12,10 @@
 const hk_medium HK_IR = {"IR",
                          "IR",
                          {'I', 'H', 'K', '-', 'R', 'E', 'G', '1'},
-                         /* the demodulating receiver's AGC recovery */
+                         // the demodulating receiver's AGC recovery
                          50000};
-/* The TEMT6000 needs only its own rise time between rounds, so a shorter gap
- * may work; 50 ms is the gap validated with the LiFi symbol widths. */
+// The TEMT6000 needs only its own rise time between rounds, so a shorter gap
+// may work; 50 ms is the gap validated with the LiFi symbol widths.
 const hk_medium HK_LIFI = {
     "LIFI", "LiFi", {'L', 'H', 'K', '-', 'R', 'E', 'G', '1'}, 50000};
 
@@ -69,9 +69,9 @@ static int score(const hk_io* io, const hk_config* c, hk_result* r, unsigned i,
     uint32_t received;
     int rc = recv_bit(io, &bit, &received);
     if (rc == HK_RECV_GLITCH) {
-        /* A glitch (edge consumed, lock-step still aligned) fails just this
-         * round and the run continues. Auth's provisioned success_threshold
-         * (alpha, via hk_required) tolerates a bounded number of bad rounds. */
+        // A glitch (edge consumed, lock-step still aligned) fails just this
+        // round and the run continues. Auth's provisioned success_threshold
+        // (alpha, via hk_required) tolerates a bounded number of bad rounds.
         r->rtt_us[i] = c->max_delay_us + 1;
         r->correct[i] = 0;
         r->completed++;
@@ -85,10 +85,10 @@ static int score(const hk_io* io, const hk_config* c, hk_result* r, unsigned i,
     return 0;
 }
 
-/* Receives the peer's challenge bit. A glitch (edge consumed, lock-step still
- * aligned) is taken as challenge 0, so this side still answers and the round
- * count stays in step. @return 0, or -1 on a structural loss (no edge within
- * the window, EOF, framing), which aborts the run. */
+// Receives the peer's challenge bit. A glitch (edge consumed, lock-step still
+// aligned) is taken as challenge 0, so this side still answers and the round
+// count stays in step. @return 0, or -1 on a structural loss (no edge within
+// the window, EOF, framing), which aborts the run.
 static int recv_challenge(const hk_io* io, unsigned char* pc) {
     uint32_t ignored;
     int crc = recv_bit(io, pc, &ignored);
@@ -99,12 +99,12 @@ static int recv_challenge(const hk_io* io, unsigned char* pc) {
     return crc ? -1 : 0;
 }
 
-/* Derives both provers' response registers and this side's own challenge
- * sequence from the two nonces exchanged in INIT/READY. Freshness of the
- * derived material comes entirely from these nonces (each freshly random
- * per run) -- rounds/threshold/max_delay don't need to be folded in here,
- * since both sides already got them (matching, by construction) from
- * Auth's persisted plan, not from each other over the medium. */
+// Derives both provers' response registers and this side's own challenge
+// sequence from the two nonces exchanged in INIT/READY. Freshness of the
+// derived material comes entirely from these nonces (each freshly random
+// per run) -- rounds/threshold/max_delay don't need to be folded in here,
+// since both sides already got them (matching, by construction) from
+// Auth's persisted plan, not from each other over the medium.
 static int derive(const session_key_t* key, const hk_medium* medium,
                   const unsigned char* nonce_a, const unsigned char* nonce_b,
                   unsigned char reg[2][2][16], unsigned char challenges[16]) {
@@ -155,8 +155,8 @@ int hk_run(const session_key_t* key, const hk_medium* medium,
             goto done;
         memcpy(nonce_b, ready_msg + 1, HK_NONCE_SIZE);
         {
-            /* READY's tag binds nonce_a too (known locally, not resent) so a
-             * captured old READY can't be replayed against a new INIT. */
+            // READY's tag binds nonce_a too (known locally, not resent) so a
+            // captured old READY can't be replayed against a new INIT.
             unsigned char mac_input[1 + HK_NONCE_SIZE + HK_NONCE_SIZE];
             unsigned char tag[HK_TAG_SIZE];
             memcpy(mac_input, ready_msg, 1 + HK_NONCE_SIZE);
@@ -212,7 +212,7 @@ int hk_run(const session_key_t* key, const hk_medium* medium,
                     ready_msg + 1 + HK_NONCE_SIZE))
                 goto done;
         }
-        /* Before READY: the initiator's first bit can only follow it. */
+        // Before READY: the initiator's first bit can only follow it.
         if (freshness_now_us(&r->observed_not_before_us) ||
             io->send_control(io->ctx, ready_msg, sizeof(ready_msg)))
             goto done;

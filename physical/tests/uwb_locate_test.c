@@ -1,7 +1,7 @@
-/* Portable test for the UWB position check: real SST secure messages over a
- * socketpair, with simulated radios where each anchor responds at a fixed
- * distance from a chosen true tag position. Checks plan parsing, trilateration
- * and protocol logic only, not radio behaviour. */
+// Portable test for the UWB position check: real SST secure messages over a
+// socketpair, with simulated radios where each anchor responds at a fixed
+// distance from a chosen true tag position. Checks plan parsing, trilateration
+// and protocol logic only, not radio behaviour.
 #include "../uwb_com/uwb_locate.h"
 
 #include <assert.h>
@@ -14,25 +14,25 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-/* Shared "air": the tag registers the FiRa params it is currently listening
- * with; each anchor that initiates matches those params and ranges at its own
- * fixed distance to the (chosen) true tag position. */
+// Shared "air": the tag registers the FiRa params it is currently listening
+// with; each anchor that initiates matches those params and ranges at its own
+// fixed distance to the (chosen) true tag position.
 typedef struct {
     pthread_mutex_t lock;
     int tag_listening;
     uwb_range_session tag_params;
     int distance_cm[UWB_LOCATE_MAX_ANCHORS];
-    int fail_initiate, fail_respond, short_anchor; /* -1 = none */
+    int fail_initiate, fail_respond, short_anchor;  // -1 = none
 } air;
 
 typedef struct {
     air* air;
-    int index; /* anchor slot this radio owns (anchor side) */
+    int index;  // anchor slot this radio owns (anchor side)
 } radio_ctx;
 
 static air shared_air = {.lock = PTHREAD_MUTEX_INITIALIZER};
 
-/* Tag side: responds, registering the params it is now listening with. */
+// Tag side: responds, registering the params it is now listening with.
 static int tag_respond(void* ctx, const uwb_range_session* s) {
     air* a = ctx;
     if (a->fail_respond) return -1;
@@ -50,8 +50,8 @@ static int tag_stop(void* ctx) {
     return 0;
 }
 
-/* Anchor side: initiates against the listening tag, returning ranges at this
- * anchor's distance when the tag is listening with matching params. */
+// Anchor side: initiates against the listening tag, returning ranges at this
+// anchor's distance when the tag is listening with matching params.
 static int anchor_initiate(void* ctx, const uwb_range_session* s,
                            unsigned samples, unsigned timeout_ms,
                            int* distances_cm) {
@@ -115,7 +115,7 @@ static void* run_anchors(void* ctx) {
 
 static void init(endpoint e[2], const uwb_locate_config* c) {
     memset(e, 0, sizeof(endpoint) * 2);
-    /* A fresh air per scenario, its lock included. */
+    // A fresh air per scenario, its lock included.
     pthread_mutex_destroy(&shared_air.lock);
     memset(&shared_air, 0, sizeof(shared_air));
     shared_air.short_anchor = -1;
@@ -171,26 +171,26 @@ static void plan_tests(void) {
     assert(c.n_anchors == 3 && c.anchor_x_cm[1] == 84 &&
            c.anchor_y_cm[1] == -89 && c.expected_x_cm == 107 &&
            c.tolerance_cm == 15 && c.samples == 5 && c.timeout_ms == 8000);
-    /* DUMMY and absent/not-required are "nothing to do". */
+    // DUMMY and absent/not-required are "nothing to do".
     assert(uwb_locate_plan_config(plan_with("ANCHORED", "DUMMY", "{}"), &c) ==
            0);
     assert(uwb_locate_plan_config(
                "{\"requiredChecks\":[],\"verificationPlan\":{}}", &c) == 0);
-    /* Another method or the mutual topology is not ours. */
+    // Another method or the mutual topology is not ours.
     assert(uwb_locate_plan_config(plan_with("ANCHORED", "UWB", GOOD_PARAMS),
                                   &c) == -1);
     assert(uwb_locate_plan_config(
                plan_with("MUTUAL", "UWB_POSITION", GOOD_PARAMS), &c) == -1);
     const char* bad[] = {
-        /* two anchors: fewer than the minimum */
+        // two anchors: fewer than the minimum
         "{\"anchors\":[{\"x_cm\":0,\"y_cm\":0},{\"x_cm\":84,\"y_cm\":-89}],"
         "\"expected\":{\"x_cm\":1,\"y_cm\":1},\"tolerance_cm\":15,"
         "\"samples\":5,\"timeout_ms\":8000}",
-        /* missing expected */
+        // missing expected
         "{\"anchors\":[{\"x_cm\":0,\"y_cm\":0},{\"x_cm\":84,\"y_cm\":-89},"
         "{\"x_cm\":84,\"y_cm\":97}],\"tolerance_cm\":15,\"samples\":5,"
         "\"timeout_ms\":8000}",
-        /* tolerance 0, samples 0, fractional coord */
+        // tolerance 0, samples 0, fractional coord
         "{\"anchors\":[{\"x_cm\":0,\"y_cm\":0},{\"x_cm\":84,\"y_cm\":-89},"
         "{\"x_cm\":84,\"y_cm\":97}],\"expected\":{\"x_cm\":1,\"y_cm\":1},"
         "\"tolerance_cm\":0,\"samples\":5,\"timeout_ms\":8000}",
@@ -215,7 +215,7 @@ static void trilaterate_tests(void) {
     c.anchor_y_cm[1] = -89;
     c.anchor_x_cm[2] = 84;
     c.anchor_y_cm[2] = 97;
-    /* Exact distances from (107, 41) recover it within rounding. */
+    // Exact distances from (107, 41) recover it within rounding.
     int d[3];
     for (int i = 0; i < 3; ++i) {
         double dx = 107 - c.anchor_x_cm[i], dy = 41 - c.anchor_y_cm[i];
@@ -224,7 +224,7 @@ static void trilaterate_tests(void) {
     int x, y;
     assert(uwb_locate_trilaterate(&c, d, &x, &y) == 0);
     assert(abs(x - 107) <= 2 && abs(y - 41) <= 2);
-    /* Collinear anchors are rejected. */
+    // Collinear anchors are rejected.
     uwb_locate_config col = c;
     col.anchor_x_cm[0] = 0;
     col.anchor_y_cm[0] = 0;
@@ -233,7 +233,7 @@ static void trilaterate_tests(void) {
     col.anchor_x_cm[2] = 20;
     col.anchor_y_cm[2] = 0;
     assert(uwb_locate_trilaterate(&col, d, &x, &y) == -1);
-    /* So are collinear anchors far from the origin, despite rounding. */
+    // So are collinear anchors far from the origin, despite rounding.
     col.anchor_x_cm[0] = -100000;
     col.anchor_y_cm[0] = -100000;
     col.anchor_x_cm[1] = 0;
@@ -241,8 +241,8 @@ static void trilaterate_tests(void) {
     col.anchor_x_cm[2] = 99999;
     col.anchor_y_cm[2] = 99999;
     assert(uwb_locate_trilaterate(&col, d, &x, &y) == -1);
-    /* One anchor's range inflated by kilometres solves far outside any
-     * plausible region: rejected rather than cast to int. */
+    // One anchor's range inflated by kilometres solves far outside any
+    // plausible region: rejected rather than cast to int.
     uwb_locate_config far = {0};
     far.n_anchors = 3;
     far.anchor_x_cm[1] = 100;
@@ -261,20 +261,20 @@ int main(void) {
                plan_with("ANCHORED", "UWB_POSITION", GOOD_PARAMS), &c) == 1);
     endpoint e[2];
 
-    /* Tag at the expected point: within tolerance, both sides succeed. */
+    // Tag at the expected point: within tolerance, both sides succeed.
     init(e, &c);
     set_distances(&c, 107, 41);
     exchange(e);
     assert(e[0].rc == 1 && e[1].rc == 1);
-    /* The anchors (e[1]) measured, trilaterated and judged. */
+    // The anchors (e[1]) measured, trilaterated and judged.
     assert(e[1].result.solved && e[1].result.local_pass);
     assert(abs(e[1].result.x_cm - 107) <= 3 &&
            abs(e[1].result.y_cm - 41) <= 3 && e[1].result.error_cm <= 15);
-    /* The tag (e[0]) takes the anchors' authenticated position and verdict. */
+    // The tag (e[0]) takes the anchors' authenticated position and verdict.
     assert(e[0].result.local_pass && e[0].result.x_cm == e[1].result.x_cm &&
            e[0].result.error_cm == e[1].result.error_cm);
 
-    /* Tag far from the expected point: solved but out of tolerance. */
+    // Tag far from the expected point: solved but out of tolerance.
     init(e, &c);
     set_distances(&c, 10, 10);
     exchange(e);
@@ -284,8 +284,8 @@ int main(void) {
     assert(e[0].result.solved && !e[0].result.local_pass &&
            e[0].result.error_cm == e[1].result.error_cm);
 
-    /* One anchor's range inflated by kilometres: the error must not wrap
-     * into a negative int and pass the tolerance. */
+    // One anchor's range inflated by kilometres: the error must not wrap
+    // into a negative int and pass the tolerance.
     uwb_locate_config far = c;
     far.anchor_x_cm[0] = 0;
     far.anchor_y_cm[0] = 0;
@@ -305,7 +305,7 @@ int main(void) {
     assert(!e[0].result.local_pass && !e[1].result.local_pass);
     assert(e[0].result.solved == e[1].result.solved);
 
-    /* One anchor returns too few ranges: completed without a position. */
+    // One anchor returns too few ranges: completed without a position.
     init(e, &c);
     set_distances(&c, 107, 41);
     shared_air.short_anchor = 1;
@@ -315,7 +315,7 @@ int main(void) {
            e[1].result.ranged[0]);
     assert(!e[0].result.solved);
 
-    /* Radio failures abort, and the peer is not left waiting. */
+    // Radio failures abort, and the peer is not left waiting.
     init(e, &c);
     shared_air.fail_initiate = 1;
     exchange(e);

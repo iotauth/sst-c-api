@@ -8,11 +8,11 @@
 #include "ggwave/ggwave.h"
 
 #define SAMPLE_RATE 48000
-#define TARGET_BIN 224 /* ~10.5 kHz start, as in ggwave_sst_handshake.c */
+#define TARGET_BIN 224  // ~10.5 kHz start, as in ggwave_sst_handshake.c
 #define PROTOCOL GGWAVE_PROTOCOL_ULTRASOUND_FAST
 #define VOLUME 100
-/* Short buffers, so a decode is reported within tens of milliseconds of the
- * response's end marker rather than after a half-second ALSA period. */
+// Short buffers, so a decode is reported within tens of milliseconds of the
+// response's end marker rather than after a half-second ALSA period.
 #define LATENCY_US 100000
 #define FRAMES_PER_READ 1024
 #define WARMUP_MS 300
@@ -70,8 +70,8 @@ ultrasonic_echo_device* ultrasonic_echo_device_open(const char* mic_device,
     ultrasonic_echo_device* a = calloc(1, sizeof(*a));
     if (!a) return NULL;
     a->gg = -1;
-    /* ggwave otherwise prints progress to stdout while decoding, i.e.
-     * inside the verifier's timed window. */
+    // ggwave otherwise prints progress to stdout while decoding, i.e.
+    // inside the verifier's timed window.
     ggwave_setLogFile(NULL);
     ggwave_txProtocolSetFreqStart(PROTOCOL, TARGET_BIN);
     ggwave_rxProtocolSetFreqStart(PROTOCOL, TARGET_BIN);
@@ -83,9 +83,9 @@ ultrasonic_echo_device* ultrasonic_echo_device_open(const char* mic_device,
         ultrasonic_echo_device_close(a);
         return NULL;
     }
-    /* The first playback after opening the USB speaker loses its start,
-     * which costs ggwave its start marker. Spend that first playback on
-     * silence, here, outside any timed window. */
+    // The first playback after opening the USB speaker loses its start,
+    // which costs ggwave its start marker. Spend that first playback on
+    // silence, here, outside any timed window.
     static const int16_t silence[SAMPLE_RATE * WARMUP_MS / 1000];
     if (play(a->spk, silence,
              (snd_pcm_sframes_t)(sizeof(silence) / sizeof(silence[0])))) {
@@ -96,8 +96,8 @@ ultrasonic_echo_device* ultrasonic_echo_device_open(const char* mic_device,
     return a;
 }
 
-/* A fresh decoder and an emptied, running capture stream: nothing played
- * or heard before this point can be decoded afterwards. */
+// A fresh decoder and an emptied, running capture stream: nothing played
+// or heard before this point can be decoded afterwards.
 static int rx_begin(void* ctx) {
     ultrasonic_echo_device* a = ctx;
     ggwave_free(a->gg);
@@ -112,7 +112,7 @@ static int rx_until(void* ctx, unsigned char* buf, unsigned capacity,
                     uint64_t deadline_us) {
     ultrasonic_echo_device* a = ctx;
     int16_t frames[FRAMES_PER_READ];
-    unsigned char decoded[256]; /* above ggwave's 140-byte payload cap */
+    unsigned char decoded[256];  // above ggwave's 140-byte payload cap
     while (ultrasonic_echo_now_us() < deadline_us) {
         snd_pcm_sframes_t n = snd_pcm_readi(a->mic, frames, FRAMES_PER_READ);
         if (n == -EPIPE) {
@@ -136,7 +136,7 @@ static int rx_until(void* ctx, unsigned char* buf, unsigned capacity,
     return 0;
 }
 
-/* Plays frames and returns once they have finished playing. */
+// Plays frames and returns once they have finished playing.
 static int play(snd_pcm_t* spk, const int16_t* p, snd_pcm_sframes_t left) {
     if (snd_pcm_prepare(spk) < 0) return -1;
     while (left > 0) {

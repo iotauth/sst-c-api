@@ -1,4 +1,4 @@
-/* Authenticated Wi-Fi response-time check; see wifi_timing.h. */
+// Authenticated Wi-Fi response-time check; see wifi_timing.h.
 #include "wifi_timing.h"
 
 #include <errno.h>
@@ -13,21 +13,21 @@
 #include "../physical_com/freshness.h"
 #include "../physical_com/session_ctl.h"
 
-/* Wire messages, each sent as one plaintext frame on the measurement socket
- * (little-endian round):
- *   challenge: 'W' 'T' 'C' VER | dir(1) | round(2) | nonce(16)
- *   response : 'W' 'T' 'R' VER | dir(1) | round(2) | tag(16)                */
+// Wire messages, each sent as one plaintext frame on the measurement socket
+// (little-endian round):
+//   challenge: 'W' 'T' 'C' VER | dir(1) | round(2) | nonce(16)
+//   response : 'W' 'T' 'R' VER | dir(1) | round(2) | tag(16)
 #define WT_VER 1
 #define WT_HDR 4
 #define WT_CHAL_SIZE (WT_HDR + 1 + 2 + WIFI_TIMING_NONCE_SIZE)
 #define WT_RESP_SIZE (WT_HDR + 1 + 2 + WIFI_TIMING_TAG_SIZE)
 static const unsigned char WT_LABEL[] = "IoTAuth wifi timing v1";
-/* The peer may start the exchange later than this side (e.g. while it still
- * reads the RSSI report on the session), so a prover waits this much longer
- * than the receive timeout for its first challenge. */
+// The peer may start the exchange later than this side (e.g. while it still
+// reads the RSSI report on the session), so a prover waits this much longer
+// than the receive timeout for its first challenge.
 #define WT_START_SLACK_MS 15000u
 
-/* Writes exactly `n` bytes. @return 0, or -1 on error. */
+// Writes exactly `n` bytes. @return 0, or -1 on error.
 static int write_all(int fd, const unsigned char* buf, size_t n) {
     size_t off = 0;
     while (off < n) {
@@ -42,23 +42,23 @@ static int write_all(int fd, const unsigned char* buf, size_t n) {
     return 0;
 }
 
-/* Reads exactly `n` bytes. @return 0, or -1 on timeout (SO_RCVTIMEO), EOF or
- * error. */
+// Reads exactly `n` bytes. @return 0, or -1 on timeout (SO_RCVTIMEO), EOF or
+// error.
 static int read_exact(int fd, unsigned char* buf, size_t n) {
     size_t off = 0;
     while (off < n) {
         ssize_t r = read(fd, buf + off, n - off);
         if (r < 0) {
             if (errno == EINTR) continue;
-            return -1; /* includes EAGAIN/EWOULDBLOCK: the receive timed out */
+            return -1;  // includes EAGAIN/EWOULDBLOCK: the receive timed out
         }
-        if (r == 0) return -1; /* peer closed */
+        if (r == 0) return -1;  // peer closed
         off += (size_t)r;
     }
     return 0;
 }
 
-/* tag = HMAC-SHA-256(session MAC key, label | dir | round | nonce)[:16]. */
+// tag = HMAC-SHA-256(session MAC key, label | dir | round | nonce)[:16].
 static int wt_tag(const session_key_t* key, unsigned dir, unsigned round,
                   const unsigned char nonce[WIFI_TIMING_NONCE_SIZE],
                   unsigned char tag[WIFI_TIMING_TAG_SIZE]) {
@@ -86,9 +86,9 @@ static int cmp_u64(const void* a, const void* b) {
     return x < y ? -1 : x > y ? 1 : 0;
 }
 
-/* This side, as prover for `dir`: answer each challenge immediately. Waits
- * up to `tmo_ms` for each challenge, plus WT_START_SLACK_MS for the first;
- * the caller restores the socket's own timeout afterwards. */
+// This side, as prover for `dir`: answer each challenge immediately. Waits
+// up to `tmo_ms` for each challenge, plus WT_START_SLACK_MS for the first;
+// the caller restores the socket's own timeout afterwards.
 static int prove_dir(int sock, const session_key_t* key, unsigned dir,
                      unsigned rounds, unsigned tmo_ms) {
     session_ctl_timeout unused;
@@ -113,14 +113,14 @@ static int prove_dir(int sock, const session_key_t* key, unsigned dir,
         if (wt_tag(key, dir, i, chal + WT_HDR + 3, resp + WT_HDR + 3) ||
             write_all(sock, resp, sizeof(resp)))
             return -1;
-        /* Only after answering, so the peer's timed round trip excludes it. */
+        // Only after answering, so the peer's timed round trip excludes it.
         if (i == 1 && session_ctl_timeout_set(sock, tmo_ms, &unused)) return -1;
     }
     return 0;
 }
 
-/* This side, as verifier for `dir`: challenge and time each response.
- * Sets *aborted on a mismatch/auth/IO/timeout failure. */
+// This side, as verifier for `dir`: challenge and time each response.
+// Sets *aborted on a mismatch/auth/IO/timeout failure.
 static void verify_dir(int sock, const session_key_t* key, unsigned dir,
                        const wifi_timing_config* c, wifi_timing_result* out,
                        int* aborted) {
@@ -143,7 +143,7 @@ static void verify_dir(int sock, const session_key_t* key, unsigned dir,
         if (freshness_now_us(&t0) || write_all(sock, chal, sizeof(chal))) {
             *aborted = 1;
         } else if (read_exact(sock, resp, sizeof(resp))) {
-            *aborted = 1; /* no/late response or IO */
+            *aborted = 1;  // no/late response or IO
         } else {
             freshness_now_us(&t1);
             rtt = t1 - t0;
@@ -179,10 +179,10 @@ int wifi_timing_run(int sock, const session_key_t* key, int initiator,
         return -1;
     memset(r, 0, sizeof(*r));
 
-    /* Bound every receive on the measurement socket for the whole exchange
-     * (a prover's first wait gets start-up slack, see prove_dir). The receive
-     * timeout must exceed any response time we still want to record in
-     * measure mode; it is distinct from the acceptance deadline. */
+    // Bound every receive on the measurement socket for the whole exchange
+    // (a prover's first wait gets start-up slack, see prove_dir). The receive
+    // timeout must exceed any response time we still want to record in
+    // measure mode; it is distinct from the acceptance deadline.
     session_ctl_timeout saved;
     unsigned tmo_ms = (unsigned)((c->recv_timeout_us + 999) / 1000);
     if (session_ctl_timeout_set(sock, tmo_ms, &saved)) return -1;
@@ -209,7 +209,7 @@ int wifi_timing_run(int sock, const session_key_t* key, int initiator,
         unsigned n = r->rounds_completed < WIFI_TIMING_MAX_ROUNDS
                          ? r->rounds_completed
                          : WIFI_TIMING_MAX_ROUNDS;
-        /* only the valid ones were stored, in order, up to n */
+        // only the valid ones were stored, in order, up to n
         unsigned m = r->valid < n ? r->valid : n;
         memcpy(sorted, r->rtt_us, m * sizeof(uint64_t));
         qsort(sorted, m, sizeof(uint64_t), cmp_u64);
@@ -226,13 +226,13 @@ int wifi_timing_run(int sock, const session_key_t* key, int initiator,
         rc = -1;
         r->local_pass = 0;
     } else if (c->mode == WIFI_TIMING_MODE_ENFORCE) {
-        /* Simple rule: every required round valid and within the deadline. */
+        // Simple rule: every required round valid and within the deadline.
         r->local_pass =
             r->valid == c->rounds && r->within_deadline == c->rounds;
         rc = r->local_pass ? 1 : 0;
     } else {
-        /* Measure mode never fails the overall outcome; every round was valid
-         * (any invalid response already aborted above). */
+        // Measure mode never fails the overall outcome; every round was valid
+        // (any invalid response already aborted above).
         r->local_pass = 1;
         rc = 1;
     }

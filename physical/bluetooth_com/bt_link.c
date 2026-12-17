@@ -13,7 +13,7 @@
 
 #define HCI_TIMEOUT_MS 1000
 #define CONNECT_TIMEOUT_S 10
-/* Above the default 672, so one SST message never exceeds a single write. */
+// Above the default 672, so one SST message never exceeds a single write.
 #define LINK_MTU 8192
 
 static int hci_le_cmd(int dd, uint16_t ocf, void* param, int plen) {
@@ -28,8 +28,8 @@ static int hci_le_cmd(int dd, uint16_t ocf, void* param, int plen) {
     return status ? -status : 0;
 }
 
-/* Connectable undirected advertising every 100 ms on all three channels.
- * The initiator connects by address, so no advertising data is needed. */
+// Connectable undirected advertising every 100 ms on all three channels.
+// The initiator connects by address, so no advertising data is needed.
 static int advertise(int enable) {
     int dev = hci_get_route(NULL);
     int dd = dev < 0 ? -1 : hci_open_dev(dev);
@@ -41,9 +41,9 @@ static int advertise(int enable) {
     if (enable) {
         le_set_advertising_parameters_cp p;
         memset(&p, 0, sizeof(p));
-        p.min_interval = htobs(0x00A0); /* 0.625 ms units */
+        p.min_interval = htobs(0x00A0);  // 0.625 ms units
         p.max_interval = htobs(0x00A0);
-        p.advtype = 0x00; /* ADV_IND */
+        p.advtype = 0x00;  // ADV_IND
         p.own_bdaddr_type = LE_PUBLIC_ADDRESS;
         p.chan_map = 0x07;
         rc = hci_le_cmd(dd, OCF_LE_SET_ADVERTISING_PARAMETERS, &p, sizeof(p));
@@ -55,7 +55,7 @@ static int advertise(int enable) {
     if (!rc) {
         le_set_advertise_enable_cp e = {.enable = (uint8_t)enable};
         rc = hci_le_cmd(dd, OCF_LE_SET_ADVERTISE_ENABLE, &e, sizeof(e));
-        /* Disabling fails harmlessly once a connection already stopped it. */
+        // Disabling fails harmlessly once a connection already stopped it.
         if (rc && enable)
             fprintf(stderr, "Bluetooth: LE Set Advertise Enable failed (%d)\n",
                     rc);
@@ -64,10 +64,10 @@ static int advertise(int enable) {
     return enable ? rc : 0;
 }
 
-/* BT_MODE is only accepted once the socket is bound to an LE address type;
- * without it the initiator's channel stays in basic mode (seen on 6.18: it
- * then sends frames without the LE SDU length header, which the peer
- * drops). */
+// BT_MODE is only accepted once the socket is bound to an LE address type;
+// without it the initiator's channel stays in basic mode (seen on 6.18: it
+// then sends frames without the LE SDU length header, which the peer
+// drops).
 static int le_socket(unsigned psm) {
     int sock = socket(AF_BLUETOOTH, SOCK_STREAM, BTPROTO_L2CAP);
     if (sock < 0) {
@@ -107,7 +107,7 @@ int bt_link_accept(unsigned psm, unsigned timeout_ms) {
     struct pollfd p = {.fd = ls, .events = POLLIN};
     int ready = poll(&p, 1, timeout_ms ? (int)timeout_ms : -1);
     int sock = ready > 0 ? accept(ls, NULL, NULL) : -1;
-    advertise(0); /* the controller already stops on connection */
+    advertise(0);  // the controller already stops on connection
     close(ls);
     if (ready == 0)
         fprintf(stderr, "Bluetooth: no peer connected within %u ms\n",
@@ -130,8 +130,8 @@ int bt_link_connect(const char* peer, unsigned psm) {
     }
     int sock = le_socket(0);
     if (sock < 0) return -1;
-    /* The send timeout bounds the kernel's scan-then-connect; cleared after,
-     * so the session socket blocks like a TCP one. */
+    // The send timeout bounds the kernel's scan-then-connect; cleared after,
+    // so the session socket blocks like a TCP one.
     struct timeval tv = {.tv_sec = CONNECT_TIMEOUT_S}, none = {0};
     if (setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv)) ||
         connect(sock, (struct sockaddr*)&addr, sizeof(addr)) ||

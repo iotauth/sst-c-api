@@ -1,6 +1,6 @@
-/* Portable test for the mutual acoustic keyed echo: real SST secure messages
- * over a socketpair, with the acoustic link simulated by a datagram
- * socketpair. Checks protocol logic only, not audio timing or real relays. */
+// Portable test for the mutual acoustic keyed echo: real SST secure messages
+// over a socketpair, with the acoustic link simulated by a datagram
+// socketpair. Checks protocol logic only, not audio timing or real relays.
 #include "../ultrasonic_com/ultrasonic_echo.h"
 
 #include <assert.h>
@@ -15,9 +15,9 @@
 #include "../physical_com/hk.h"
 
 typedef struct {
-    int air; /* this endpoint's end of the simulated acoustic link */
+    int air;  // this endpoint's end of the simulated acoustic link
     int corrupt, silent, fail_tx, shutdown_after_tx;
-    const unsigned char* replay; /* play this instead of the real answer */
+    const unsigned char* replay;  // play this instead of the real answer
     unsigned char played[ULTRASONIC_ECHO_PAYLOAD_SIZE];
     int played_count;
 } mock_audio;
@@ -27,7 +27,7 @@ typedef struct {
     ultrasonic_echo_config config;
     mock_audio audio;
     int initiator, rc;
-    unsigned delay_ms; /* delays this side's acoustic answer */
+    unsigned delay_ms;  // delays this side's acoustic answer
     ultrasonic_echo_result result;
 } endpoint;
 
@@ -65,8 +65,8 @@ static int tx(void* ctx, const unsigned char* buf, unsigned len) {
     return 0;
 }
 
-/* tx needs the endpoint (to drop its TCP session), so every callback gets
- * the endpoint as ctx. */
+// tx needs the endpoint (to drop its TCP session), so every callback gets
+// the endpoint as ctx.
 static int rx_begin_e(void* ctx) { return rx_begin(&((endpoint*)ctx)->audio); }
 static int rx_until_e(void* ctx, unsigned char* buf, unsigned capacity,
                       uint64_t deadline_us) {
@@ -78,7 +78,7 @@ static void* run_endpoint(void* ctx) {
     ultrasonic_echo_audio io = {e, rx_begin_e, rx_until_e, tx};
     e->rc = ultrasonic_echo_run(&e->session, &e->config, e->initiator, &io,
                                 &e->result);
-    /* An aborting side must not leave its peer waiting on TCP. */
+    // An aborting side must not leave its peer waiting on TCP.
     if (e->rc < 0) shutdown(e->session.sock, SHUT_RDWR);
     return NULL;
 }
@@ -132,12 +132,12 @@ static void plan_tests(void) {
     assert(c.max_response_us == 2000000 && c.response_timeout_ms == 5000);
     assert(!strcmp(id.requester, "net1.robot1") &&
            !strcmp(id.target, "net1.locker1"));
-    /* The IR/LiFi parsers reject this plan, so the dispatcher must accept
-     * an ULTRASOUND selection in spite of their -1. */
+    // The IR/LiFi parsers reject this plan, so the dispatcher must accept
+    // an ULTRASOUND selection in spite of their -1.
     hk_config ir;
     assert(hk_plan_config(plan, &HK_IR, &ir) == -1);
-    /* Every non-empty truncated prefix fails; an empty plan selects
-     * nothing. */
+    // Every non-empty truncated prefix fails; an empty plan selects
+    // nothing.
     assert(ultrasonic_echo_plan_config("", &c, &id) == 0);
     for (size_t i = 1; i < strlen(plan); ++i) {
         char saved = plan[i];
@@ -146,7 +146,7 @@ static void plan_tests(void) {
         plan[i] = saved;
     }
     const char* bad_params[] = {
-        /* HK settings are not echo settings */
+        // HK settings are not echo settings
         "\"rounds\":64,\"max_delay_us\":2000",
         "\"max_response_us\":2000000,\"response_timeout_ms\":5000,"
         "\"rounds\":64",
@@ -171,7 +171,7 @@ static void plan_tests(void) {
                  "ULTRASOUND", bad_params[i]);
         assert(ultrasonic_echo_plan_config(plan, &c, &id) == -1);
     }
-    /* Exactly the timeout's worth of acceptance is allowed. */
+    // Exactly the timeout's worth of acceptance is allowed.
     snprintf(plan, sizeof(plan), fmt, "\"net1.locker1\"", "MUTUAL",
              "ULTRASOUND",
              "\"max_response_us\":5000000,\"response_timeout_ms\":5000");
@@ -204,7 +204,7 @@ static void plan_tests(void) {
              "\"topology\":\"MUTUAL\",\"selectedMethod\":{\"method\":"
              "\"ULTRASOUND\",\"parameters\":{%s}}}}}",
              ok);
-    assert(ultrasonic_echo_plan_config(plan, &c, &id) == -1); /* requester */
+    assert(ultrasonic_echo_plan_config(plan, &c, &id) == -1);  // requester
 }
 
 static void tag_tests(void) {
@@ -239,17 +239,17 @@ int main(void) {
     tag_tests();
     endpoint e[2];
 
-    /* Both directions pass, each verdict reported to the peer, and the SST
-     * session (sequence numbers included) still works afterwards. */
+    // Both directions pass, each verdict reported to the peer, and the SST
+    // session (sequence numbers included) still works afterwards.
     init(e);
     uint64_t before_run = ultrasonic_echo_now_us();
     exchange(e);
     uint64_t after_run = ultrasonic_echo_now_us();
     assert_pass(&e[0], 1);
     assert_pass(&e[1], 2);
-    /* Freshness: each side's lower bound is its own challenge send, before
-     * its decode; the requester's bound comes first and is not moved by the
-     * target's later direction. */
+    // Freshness: each side's lower bound is its own challenge send, before
+    // its decode; the requester's bound comes first and is not moved by the
+    // target's later direction.
     for (int i = 0; i < 2; ++i) {
         const ultrasonic_echo_result* r = &e[i].result;
         assert(before_run <= r->observed_not_before_us &&
@@ -271,8 +271,8 @@ int main(void) {
     assert(read_secure_message(buf, &e[0].session) == 5);
     finish(e);
 
-    /* Fresh nonces: the locker's answer differs run to run, and replaying
-     * a previous run's answer fails while the other direction passes. */
+    // Fresh nonces: the locker's answer differs run to run, and replaying
+    // a previous run's answer fails while the other direction passes.
     init(e);
     e[1].audio.replay = old_answer;
     exchange(e);
@@ -283,7 +283,7 @@ int main(void) {
     assert(!e[1].result.peer_reported_pass);
     finish(e);
 
-    /* A forged tag fails, in either direction independently. */
+    // A forged tag fails, in either direction independently.
     for (int prover = 0; prover < 2; ++prover) {
         init(e);
         e[prover].audio.corrupt = 1;
@@ -295,8 +295,8 @@ int main(void) {
         finish(e);
     }
 
-    /* The robot playing the locker's direction-1 answer back in direction
-     * 2 (as if relaying it) fails on the direction byte. */
+    // The robot playing the locker's direction-1 answer back in direction
+    // 2 (as if relaying it) fails on the direction byte.
     init(e);
     e[0].audio.replay = e[1].audio.played;
     exchange(e);
@@ -304,7 +304,7 @@ int main(void) {
     assert_pass(&e[0], 1);
     finish(e);
 
-    /* A valid but late answer: response_valid, not timing_accepted. */
+    // A valid but late answer: response_valid, not timing_accepted.
     init(e);
     e[1].delay_ms = 300;
     exchange(e);
@@ -315,8 +315,8 @@ int main(void) {
     assert_pass(&e[1], 2);
     finish(e);
 
-    /* No answer within the timeout: bounded failure, and the second
-     * direction still runs and passes. */
+    // No answer within the timeout: bounded failure, and the second
+    // direction still runs and passes.
     init(e);
     e[1].delay_ms = 700;
     uint64_t t0 = ultrasonic_echo_now_us();
@@ -333,7 +333,7 @@ int main(void) {
     assert_pass(&e[1], 2);
     finish(e);
 
-    /* Audio device failure on the prover aborts both sides promptly. */
+    // Audio device failure on the prover aborts both sides promptly.
     init(e);
     e[1].audio.fail_tx = 1;
     t0 = ultrasonic_echo_now_us();
@@ -343,7 +343,7 @@ int main(void) {
     assert(ultrasonic_echo_now_us() - t0 < 5000000);
     finish(e);
 
-    /* TCP dropped after the first answer: no hang, no PASS. */
+    // TCP dropped after the first answer: no hang, no PASS.
     init(e);
     e[1].audio.shutdown_after_tx = 1;
     t0 = ultrasonic_echo_now_us();
@@ -353,7 +353,7 @@ int main(void) {
     assert(ultrasonic_echo_now_us() - t0 < 5000000);
     finish(e);
 
-    /* Parameter or key-ID disagreement stops before any nonce is sent. */
+    // Parameter or key-ID disagreement stops before any nonce is sent.
     init(e);
     e[1].config.max_response_us = 100000;
     exchange(e);
@@ -366,7 +366,7 @@ int main(void) {
     assert(e[0].rc == -1 && e[1].rc == -1 && !e[1].audio.played_count);
     finish(e);
 
-    /* An expired key never starts. */
+    // An expired key never starts.
     init(e);
     e[0].session.s_key.abs_validity = 0;
     exchange(e);

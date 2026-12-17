@@ -1,4 +1,4 @@
-/* Bounded JSON tokenizer for Auth's verification plan; see plan_json.h. */
+// Bounded JSON tokenizer for Auth's verification plan; see plan_json.h.
 #include "plan_json.h"
 
 #include <ctype.h>
@@ -25,8 +25,8 @@ static int value(plan_json* p, unsigned depth) {
             for (;;) {
                 if (close == '}') {
                     space(p);
-                    /* Keys are plain names: an escaped spelling of a key
-                     * would duplicate it unnoticed. */
+                    // Keys are plain names: an escaped spelling of a key
+                    // would duplicate it unnoticed.
                     const char* key = p->p;
                     if (*p->p != '"' || value(p, depth + 1) < 0 ||
                         memchr(key, '\\', (size_t)(p->p - key)))
@@ -118,8 +118,8 @@ int plan_json_int(const plan_json* j, int i, long min, long max, long* out) {
     for (; s < j->t[i].end; ++s) {
         if (!isdigit((unsigned char)*s)) return -1;
         int d = *s - '0';
-        /* beyond any plan parameter; checked first so a 32-bit long never
-         * overflows */
+        // beyond any plan parameter; checked first so a 32-bit long never
+        // overflows
         if (v > (1000000000L - d) / 10) return -1;
         v = v * 10 + d;
     }
@@ -164,7 +164,7 @@ int plan_json_parse(const char* plan, plan_json* j) {
 int plan_check(const char* plan, const char* check, const char* method,
                const char* topology, plan_json* j, int* params) {
     if (!plan || !check || !method || !topology || !params) return -1;
-    if (!*plan) return 0; /* no plan: nothing is required */
+    if (!*plan) return 0;  // no plan: nothing is required
     if (plan_json_parse(plan, j)) return -1;
     int required = plan_json_field(j, 0, "requiredChecks"), is_required = 0;
     if (required < 0 || j->t[required].type != '[') return -1;

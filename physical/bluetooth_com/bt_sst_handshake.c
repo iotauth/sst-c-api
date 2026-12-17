@@ -31,7 +31,7 @@ SST_session_ctx_t* secure_connect_to_server_via_bt(session_key_t* s_key,
 SST_session_ctx_t* server_secure_comm_setup_via_bt(
     SST_ctx_t* ctx, session_key_list_t* existing_s_key_list) {
     SST_print_log("Bluetooth handshake: advertising, waiting for a peer...");
-    /* Like a TCP server, wait for the client however long it takes. */
+    // Like a TCP server, wait for the client however long it takes.
     int sock = bt_link_accept(BT_LINK_DEFAULT_PSM, 0);
     if (sock < 0) {
         SST_print_error("Bluetooth handshake: no peer connected.");

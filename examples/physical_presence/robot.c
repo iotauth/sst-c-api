@@ -21,9 +21,9 @@
 #include "../../physical/bluetooth_com/bt_sst_handshake.h"
 #endif
 
-/* True when Auth's plan grants `role` ("requester"/"target") the sensor `cap`,
- * read from the plan's effectiveCapabilities. This is how the robot confirms
- * Auth actually assigned it a camera before scanning. */
+// True when Auth's plan grants `role` ("requester"/"target") the sensor `cap`,
+// read from the plan's effectiveCapabilities. This is how the robot confirms
+// Auth actually assigned it a camera before scanning.
 static int plan_grants_capability(const char* challenge, const char* role,
                                   const char* cap) {
     plan_json j;
@@ -37,10 +37,9 @@ static int plan_grants_capability(const char* challenge, const char* role,
     return 0;
 }
 
-/* Captures one frame and decodes a QR holding an entity name, writing it to
- * `out` (capacity `n`). Retries a few times, since a single frame can miss.
- * @return 0 on success, -1 on error or when the code is not an entity name.
- */
+// Captures one frame and decodes a QR holding an entity name, writing it to
+// `out` (capacity `n`). Retries a few times, since a single frame can miss.
+// @return 0 on success, -1 on error or when the code is not an entity name.
 static int qr_scan_entity_id(char* out, size_t n) {
     char image[256], cmd[512];
     if (qr_temp_file("robot_qr", ".jpg", image, sizeof(image))) {
@@ -96,9 +95,9 @@ static int physical_wifi_wait_ready(SST_session_ctx_t* session,
     return rc;
 }
 
-/* Robot: after the handshake, wait for the locker's AP-ready signal, join the
- * measurement AP with the Auth-provided credentials, and connect the
- * measurement socket. Sets o->co.wifi_measure_sock. @return 0 or -1. */
+// Robot: after the handshake, wait for the locker's AP-ready signal, join the
+// measurement AP with the Auth-provided credentials, and connect the
+// measurement socket. Sets o->co.wifi_measure_sock. @return 0 or -1.
 static int physical_wifi_measure_setup_robot(physical_options* o,
                                              SST_session_ctx_t* session) {
     wifi_measure_cfg cfg;
@@ -154,9 +153,9 @@ static int physical_ble_wait_ready(SST_session_ctx_t* session,
 }
 #endif
 
-/* Robot: wait for the locker's BLE-ready signal, connect the BLE L2CAP
- * measurement link to the locker's LE address (--bt-peer), request the
- * connection interval, and record the negotiated value. @return 0/-1. */
+// Robot: wait for the locker's BLE-ready signal, connect the BLE L2CAP
+// measurement link to the locker's LE address (--bt-peer), request the
+// connection interval, and record the negotiated value. @return 0/-1.
 static int physical_ble_measure_setup_robot(physical_options* o,
                                             SST_session_ctx_t* session) {
 #ifndef HAVE_BT_TRANSPORT

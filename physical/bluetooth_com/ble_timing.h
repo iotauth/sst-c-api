@@ -5,26 +5,26 @@
 
 #include "../../src/c_api.h"
 
-/* Authenticated challenge--response response-time check over a BLE LE L2CAP
- * connection-oriented channel (bt_link.c), a connection-based alternative to
- * the advertising-RSSI BLE mechanism. The measurement channel is the BLE
- * link; it is kept separate from the SST handshake/control transport (TCP,
- * or another L2CAP channel when the session runs over Bluetooth), so a relay
- * bridging the BLE link adds its forwarding delay here.
- *
- *   verifier -> fresh nonce (challenge)  -> prover   (over the BLE L2CAP sock)
- *   verifier <- keyed response (tag)     <- prover
- *   response_time = (response fully received) - (just before send), verifier
- *   clock; the tag is verified after the clock stops
- *
- * Each round uses a fresh nonce; the response is a truncated HMAC-SHA-256 over
- * a BLE-timing domain label, the verification direction, round, and nonce,
- * keyed with the MAC key of the existing SST session. The relay never gets the
- * session/MAC key, so it can only forward -- its delay shows up in the RTT.
- * Mirrors wifi_timing.c; distinct domain label so wifi and BLE tags never
- * collide. This is an application-level response time (crypto + host stack +
- * BLE controller + connection-event scheduling + peer processing), not RF
- * airtime; it rejects relays slower than the deadline, not a distance bound. */
+// Authenticated challenge--response response-time check over a BLE LE L2CAP
+// connection-oriented channel (bt_link.c), a connection-based alternative to
+// the advertising-RSSI BLE mechanism. The measurement channel is the BLE
+// link; it is kept separate from the SST handshake/control transport (TCP,
+// or another L2CAP channel when the session runs over Bluetooth), so a relay
+// bridging the BLE link adds its forwarding delay here.
+//
+//   verifier -> fresh nonce (challenge)  -> prover   (over the BLE L2CAP sock)
+//   verifier <- keyed response (tag)     <- prover
+//   response_time = (response fully received) - (just before send), verifier
+//   clock; the tag is verified after the clock stops
+//
+// Each round uses a fresh nonce; the response is a truncated HMAC-SHA-256 over
+// a BLE-timing domain label, the verification direction, round, and nonce,
+// keyed with the MAC key of the existing SST session. The relay never gets the
+// session/MAC key, so it can only forward -- its delay shows up in the RTT.
+// Mirrors wifi_timing.c; distinct domain label so wifi and BLE tags never
+// collide. This is an application-level response time (crypto + host stack +
+// BLE controller + connection-event scheduling + peer processing), not RF
+// airtime; it rejects relays slower than the deadline, not a distance bound.
 
 #define BLE_TIMING_MODE_MEASURE 1
 #define BLE_TIMING_MODE_ENFORCE 2
@@ -36,40 +36,39 @@
 #define BLE_TIMING_DIR_TARGET_VERIFIES 2
 
 typedef struct {
-    int mode;        /* measure / enforce */
-    unsigned rounds; /* 1..BLE_TIMING_MAX_ROUNDS */
-    uint64_t
-        deadline_us; /* enforce: per-round acceptance deadline (0 if none) */
-    /* Bound on waiting for each response or challenge (>0); a prover waits
-     * 15 s longer for its first challenge, as the peer may start later. */
+    int mode;              // measure / enforce
+    unsigned rounds;       // 1..BLE_TIMING_MAX_ROUNDS
+    uint64_t deadline_us;  // enforce: per-round acceptance deadline (0 if none)
+    // Bound on waiting for each response or challenge (>0); a prover waits
+    // 15 s longer for its first challenge, as the peer may start later.
     uint64_t recv_timeout_us;
 } ble_timing_config;
 
 typedef struct {
-    unsigned rounds_completed; /* rounds this side measured as verifier */
-    unsigned valid;            /* authenticated and matched the challenge */
-    unsigned within_deadline;  /* of the valid, within the deadline */
-    uint64_t rtt_us[BLE_TIMING_MAX_ROUNDS]; /* per-round response times */
+    unsigned rounds_completed;  // rounds this side measured as verifier
+    unsigned valid;             // authenticated and matched the challenge
+    unsigned within_deadline;   // of the valid, within the deadline
+    uint64_t rtt_us[BLE_TIMING_MAX_ROUNDS];  // per-round response times
     uint64_t min_rtt_us, median_rtt_us, max_rtt_us;
-    int local_pass; /* enforce verdict for this side */
+    int local_pass;  // enforce verdict for this side
 } ble_timing_result;
 
-/* Runs the mutual authenticated timing exchange over `sock` (a connected BLE
- * L2CAP channel), authenticated with `key` (the existing SST session's keys).
- * initiator = handshake client (verifies first). @return 1 pass (enforce:
- * every round valid and timely; measure: every round valid), 0
- * completed-without-passing (enforce: a valid response exceeded the deadline),
- * -1 abort (mismatch, auth failure, I/O, receive timeout, or bad
- * configuration). */
+// Runs the mutual authenticated timing exchange over `sock` (a connected BLE
+// L2CAP channel), authenticated with `key` (the existing SST session's keys).
+// initiator = handshake client (verifies first). @return 1 pass (enforce:
+// every round valid and timely; measure: every round valid), 0
+// completed-without-passing (enforce: a valid response exceeded the deadline),
+// -1 abort (mismatch, auth failure, I/O, receive timeout, or bad
+// configuration).
 int ble_timing_run(int sock, const session_key_t* key, int initiator,
                    const ble_timing_config* config, ble_timing_result* result);
 
-/* Requests a connection interval of `want_units` (units of 1.25 ms, e.g. 6 =
- * 7.5 ms) on the LE link carrying `sock` and reads back the negotiated
- * interval from the LE Connection Update Complete event. Only the central (the
- * side that connected, bt_link_connect) can issue this HCI command.
- * @return 0 with *got_units set, or -1 if it could not be requested, the
- * controller refused it, or no result came within 5 s. */
+// Requests a connection interval of `want_units` (units of 1.25 ms, e.g. 6 =
+// 7.5 ms) on the LE link carrying `sock` and reads back the negotiated
+// interval from the LE Connection Update Complete event. Only the central (the
+// side that connected, bt_link_connect) can issue this HCI command.
+// @return 0 with *got_units set, or -1 if it could not be requested, the
+// controller refused it, or no result came within 5 s.
 int ble_timing_request_interval(int sock, uint16_t want_units,
                                 uint16_t* got_units);
 

@@ -1,6 +1,6 @@
-/* Portable test for the mutual HK core shared by IR and LiFi
- * (physical_com/hk.h): both media run the same suite over a simulated
- * channel, and the media's labels keep their registers apart. */
+// Portable test for the mutual HK core shared by IR and LiFi
+// (physical_com/hk.h): both media run the same suite over a simulated
+// channel, and the media's labels keep their registers apart.
 #include "../physical_com/hk.h"
 
 #include <assert.h>
@@ -17,13 +17,13 @@
 typedef struct {
     unsigned kind, len;
     uint64_t tick;
-    unsigned char data[HK_INIT_SIZE]; /* large enough for either message */
+    unsigned char data[HK_INIT_SIZE];  // large enough for either message
 } packet;
 typedef struct {
     int fd, initiator, rc;
     unsigned bits_sent, controls_sent, flip, delay, corrupt_control, guard;
     unsigned stop_after_bits;
-    /* Received symbols reported as HK_RECV_GLITCH (edge consumed). */
+    // Received symbols reported as HK_RECV_GLITCH (edge consumed).
     unsigned bits_received, glitch_responses, glitch_challenges;
     uint64_t now;
     unsigned char ready[HK_READY_SIZE];
@@ -62,7 +62,7 @@ static int send_control(void* ctx, const unsigned char* p, unsigned n) {
     endpoint* e = ctx;
     packet v = {.kind = 1, .len = n, .tick = e->now};
     memcpy(v.data, p, n);
-    if (p[0] == 2) { /* READY */
+    if (p[0] == 2) {  // READY
         memcpy(e->ready, p, n);
         if (e->replay) memcpy(v.data, e->replay, n);
     }
@@ -116,7 +116,7 @@ static void* run(void* ctx) {
     shutdown(e->fd, SHUT_WR);
     return NULL;
 }
-static const hk_medium* medium; /* the medium under test */
+static const hk_medium* medium;  // the medium under test
 static void init(endpoint e[2], unsigned rounds) {
     memset(e, 0, sizeof(endpoint) * 2);
     for (int i = 0; i < 2; ++i) {
@@ -127,9 +127,9 @@ static void init(endpoint e[2], unsigned rounds) {
         e[i].key.abs_validity = UINT64_MAX;
         memset(e[i].key.mac_key, 42, MAC_KEY_SIZE);
         memset(e[i].key.key_id, 17, SESSION_KEY_ID_SIZE);
-        /* The uint32 timer wraps inside the initiator's first timed round:
-         * after INIT/READY and the READY guard, its challenge is sent at
-         * 2^32 - 201 us and the response arrives at 2^32 + 299 us. */
+        // The uint32 timer wraps inside the initiator's first timed round:
+        // after INIT/READY and the READY guard, its challenge is sent at
+        // 2^32 - 201 us and the response arrives at 2^32 + 299 us.
         e[i].now = UINT32_MAX - 2700ULL;
     }
 }
@@ -180,9 +180,9 @@ static void plan_tests(void) {
                medium, &c) == -1);
     assert(hk_plan_config("{\"requiredChecks\":[],\"verificationPlan\":{}}",
                           medium, &c) == 0);
-    assert(hk_plan_config("", medium, &c) == 0); /* no plan */
+    assert(hk_plan_config("", medium, &c) == 0);  // no plan
     assert(hk_plan_config("{", medium, &c) == -1);
-    /* The other medium's plan is not this medium's to accept. */
+    // The other medium's plan is not this medium's to accept.
     snprintf(plan, sizeof(plan), fmt,
              "\"rounds\":32,\"success_threshold\":0.8,\"max_delay_us\":1000");
     assert(hk_plan_config(plan, medium == &HK_IR ? &HK_LIFI : &HK_IR, &c) ==
@@ -190,8 +190,8 @@ static void plan_tests(void) {
     snprintf(plan, sizeof(plan), fmt,
              "\"rounds\":128,\"success_threshold\":1,\"max_delay_us\":1000");
     assert(hk_plan_config(plan, medium, &c) == 1 && hk_required(&c) == 128);
-    /* Every non-empty truncated prefix must fail, including midway through
-     * strings. */
+    // Every non-empty truncated prefix must fail, including midway through
+    // strings.
     for (size_t i = 1; i < strlen(plan); ++i) {
         char saved = plan[i];
         plan[i] = 0;
@@ -213,14 +213,14 @@ static void suite(const hk_medium* m) {
         for (int i = 0; i < 2; ++i) {
             assert(e[i].rc == 1 && e[i].result.successes == n);
             assert(e[i].bits_sent == 2 * n && e[i].controls_sent == 1);
-            /* The observation interval lies within this run. */
+            // The observation interval lies within this run.
             assert(before_run <= e[i].result.observed_not_before_us &&
                    e[i].result.observed_not_before_us <=
                        e[i].result.collection_completed_us &&
                    e[i].result.collection_completed_us <= after_run);
         }
         assert(e[0].guard == 1 && e[1].guard == 0);
-        /* The round across the timer wrap still measures 500 us. */
+        // The round across the timer wrap still measures 500 us.
         assert(e[0].result.rtt_us[0] == 500);
     }
     init(e, 32);
@@ -228,8 +228,8 @@ static void suite(const hk_medium* m) {
     memcpy(old_ready, e[1].ready, sizeof(old_ready));
     init(e, 32);
     exchange(e);
-    /* nonce_B (the only thing READY carries besides type) must be fresh
-     * every run. */
+    // nonce_B (the only thing READY carries besides type) must be fresh
+    // every run.
     assert(memcmp(old_ready + 1, e[1].ready + 1, HK_NONCE_SIZE));
     for (int direction = 0; direction < 2; ++direction) {
         init(e, 32);
@@ -237,10 +237,10 @@ static void suite(const hk_medium* m) {
         exchange(e);
         assert(e[0].rc == 1 && e[1].rc == 1 &&
                e[1 - direction].result.successes == 26);
-        /* Each side's rc reflects only its own measurement of the peer:
-         * corrupting e[direction]'s outgoing responses only drags down
-         * e[1-direction]'s tally of e[direction], not the other way
-         * around. */
+        // Each side's rc reflects only its own measurement of the peer:
+        // corrupting e[direction]'s outgoing responses only drags down
+        // e[1-direction]'s tally of e[direction], not the other way
+        // around.
         init(e, 32);
         e[direction].flip = 7;
         exchange(e);
@@ -254,8 +254,8 @@ static void suite(const hk_medium* m) {
         assert(e[1 - direction].result.correct[0] &&
                e[1 - direction].result.rtt_us[0] > 1000);
     }
-    /* A glitched response fails just its round; the run continues and the
-     * threshold bounds how many are tolerated. */
+    // A glitched response fails just its round; the run continues and the
+    // threshold bounds how many are tolerated.
     for (int direction = 0; direction < 2; ++direction) {
         init(e, 32);
         e[direction].glitch_responses = 6;
@@ -269,7 +269,7 @@ static void suite(const hk_medium* m) {
         assert(e[direction].rc == 0 && e[1 - direction].rc == 1 &&
                e[direction].result.successes == 25 &&
                e[direction].result.completed == 32);
-        /* A glitched challenge keeps lock-step: all rounds still run. */
+        // A glitched challenge keeps lock-step: all rounds still run.
         init(e, 32);
         e[direction].glitch_challenges = 1;
         exchange(e);
@@ -290,18 +290,18 @@ static void suite(const hk_medium* m) {
     assert(e[0].rc == -1 && e[1].rc == -1 && !e[0].bits_sent);
     init(e, 32);
     e[0].stop_after_bits =
-        61; /* Enough successes so far, but not all N rounds. */
+        61;  // Enough successes so far, but not all N rounds.
     exchange(e);
     assert(e[0].result.successes >= 26 && e[0].rc == -1 && e[1].rc == -1);
-    /* Each side sends exactly one control message (INIT or READY);
-     * corrupting either one in transit (after its own valid tag was
-     * already computed) must abort both sides. */
+    // Each side sends exactly one control message (INIT or READY);
+    // corrupting either one in transit (after its own valid tag was
+    // already computed) must abort both sides.
     init(e, 32);
-    e[0].corrupt_control = 1; /* A's INIT */
+    e[0].corrupt_control = 1;  // A's INIT
     exchange(e);
     assert(e[0].rc == -1 && e[1].rc == -1);
     init(e, 32);
-    e[1].corrupt_control = 1; /* B's READY */
+    e[1].corrupt_control = 1;  // B's READY
     exchange(e);
     assert(e[0].rc == -1 && e[1].rc == -1);
     init(e, 32);
@@ -318,11 +318,11 @@ int main(void) {
     signal(SIGPIPE, SIG_IGN);
     suite(&HK_IR);
     suite(&HK_LIFI);
-    /* Domain separation: an IR endpoint and a LiFi endpoint share a key, so
-     * the control messages verify, but their response registers differ and
-     * neither side's responses count. Each response still matches by chance
-     * half the time; with 128 rounds, reaching the 103 needed is negligible
-     * (about 1e-12). */
+    // Domain separation: an IR endpoint and a LiFi endpoint share a key, so
+    // the control messages verify, but their response registers differ and
+    // neither side's responses count. Each response still matches by chance
+    // half the time; with 128 rounds, reaching the 103 needed is negligible
+    // (about 1e-12).
     endpoint e[2];
     medium = &HK_IR;
     init(e, 128);

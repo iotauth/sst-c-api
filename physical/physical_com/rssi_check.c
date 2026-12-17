@@ -1,5 +1,5 @@
-/* Mutual RSSI proximity check: plan parsing and the sampling and report
- * exchange over an SST session; see rssi_check.h. */
+// Mutual RSSI proximity check: plan parsing and the sampling and report
+// exchange over an SST session; see rssi_check.h.
 #include "rssi_check.h"
 
 #include <stdlib.h>
@@ -47,7 +47,7 @@ int rssi_timing_plan_config(const char* plan, const char* method,
     if (params < 0 || j.t[params].type != '{') return -1;
     memset(c, 0, sizeof(*c));
     int t = plan_json_field(&j, params, "timing");
-    if (t == -1) return 1; /* RSSI only */
+    if (t == -1) return 1;  // RSSI only
     if (t < 0 || j.t[t].type != '{') return -1;
     int mode = plan_json_field(&j, t, "mode");
     if (plan_json_is(&j, mode, "measure"))
@@ -72,9 +72,9 @@ int rssi_timing_plan_config(const char* plan, const char* method,
     return 1;
 }
 
-/* REPORT, inside a secure message: 'B' 'R' version | pass | median (i8). */
+// REPORT, inside a secure message: 'B' 'R' version | pass | median (i8).
 #define REPORT_SIZE 5
-/* Bounds the wait for the peer's report beyond its own sampling time. */
+// Bounds the wait for the peer's report beyond its own sampling time.
 #define CONTROL_SLACK_MS 15000u
 
 static int cmp_i8(const void* a, const void* b) {
@@ -124,7 +124,7 @@ int rssi_run(SST_session_ctx_t* session, const rssi_config* c, int initiator,
         n % 2 ? samples[n / 2] : (samples[n / 2 - 1] + samples[n / 2]) / 2.0;
     r->local_pass = r->median_rssi_dbm >= c->min_rssi_dbm;
 
-    /* The peer may still be sampling, for up to as long as this side did. */
+    // The peer may still be sampling, for up to as long as this side did.
     session_ctl_timeout saved;
     if (session_ctl_timeout_set(session->sock,
                                 c->samples * c->interval_ms + CONTROL_SLACK_MS,

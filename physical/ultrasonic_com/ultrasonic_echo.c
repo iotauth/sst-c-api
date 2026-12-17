@@ -10,8 +10,8 @@
 #include "../physical_com/plan_json.h"
 #include "../physical_com/session_ctl.h"
 
-/* Reads the ULTRASOUND PROXIMITY method from Auth's verification plan
- * (see physical_com/plan_json.h). */
+// Reads the ULTRASOUND PROXIMITY method from Auth's verification plan
+// (see physical_com/plan_json.h).
 int ultrasonic_echo_plan_config(const char* plan, ultrasonic_echo_config* c,
                                 ultrasonic_echo_identity* id) {
     plan_json j;
@@ -20,8 +20,8 @@ int ultrasonic_echo_plan_config(const char* plan, ultrasonic_echo_config* c,
     int rc = plan_check(plan, "PROXIMITY", "ULTRASOUND", "MUTUAL", &j, &params);
     if (rc != 1) return rc;
     if (params < 0 || j.t[params].type != '{') return -1;
-    /* rounds/max_delay_us/success_threshold are HK settings, not echo
-     * settings: a plan carrying them is rejected rather than partly read. */
+    // rounds/max_delay_us/success_threshold are HK settings, not echo
+    // settings: a plan carrying them is rejected rather than partly read.
     if (plan_json_field(&j, params, "rounds") != -1 ||
         plan_json_field(&j, params, "max_delay_us") != -1 ||
         plan_json_field(&j, params, "success_threshold") != -1)
@@ -34,7 +34,7 @@ int ultrasonic_echo_plan_config(const char* plan, ultrasonic_echo_config* c,
         return -1;
     c->max_response_us = (unsigned)response;
     c->response_timeout_ms = (unsigned)timeout;
-    /* A pairwise echo needs exactly one target, named by Auth. */
+    // A pairwise echo needs exactly one target, named by Auth.
     int targets = plan_json_field(&j, 0, "targets");
     if (targets < 0 || j.t[targets].type != '[' ||
         targets + 1 >= j.t[targets].next ||
@@ -47,24 +47,24 @@ int ultrasonic_echo_plan_config(const char* plan, ultrasonic_echo_config* c,
     return ultrasonic_echo_config_valid(c) ? 1 : -1;
 }
 
-/* TCP control messages (inside SST secure messages):
- * 'U' 'E' version type | body. */
+// TCP control messages (inside SST secure messages):
+// 'U' 'E' version type | body.
 #define MSG_INIT 1
 #define MSG_READY 2
 #define MSG_CHALLENGE 3
 #define MSG_DONE 4
 #define MSG_HEADER 4
-/* INIT/READY: key_id | max_response_us | response_timeout_ms. */
+// INIT/READY: key_id | max_response_us | response_timeout_ms.
 #define MSG_PARAMS_SIZE (MSG_HEADER + SESSION_KEY_ID_SIZE + 4 + 4)
-/* CHALLENGE: direction | nonce. */
+// CHALLENGE: direction | nonce.
 #define MSG_CHALLENGE_SIZE (MSG_HEADER + 1 + ULTRASONIC_ECHO_NONCE_SIZE)
-/* DONE: direction | verifier's verdict (informational for the prover). */
+// DONE: direction | verifier's verdict (informational for the prover).
 #define MSG_DONE_SIZE (MSG_HEADER + 1 + 1)
-/* Every control wait spans at most the peer's audio setup or one full
- * verifier listening window, so this bounds each TCP read beyond that. */
+// Every control wait spans at most the peer's audio setup or one full
+// verifier listening window, so this bounds each TCP read beyond that.
 #define CONTROL_SLACK_MS 15000u
-/* Before the second direction's capture starts, lets the first prover's
- * playback and room reverberation die away. Outside any timed window. */
+// Before the second direction's capture starts, lets the first prover's
+// playback and room reverberation die away. Outside any timed window.
 #define TURNAROUND_MS 300u
 
 uint64_t ultrasonic_echo_now_us(void) {
@@ -103,7 +103,7 @@ int ultrasonic_echo_config_valid(const ultrasonic_echo_config* c) {
            (uint64_t)c->response_timeout_ms * 1000u >= c->max_response_us;
 }
 
-/* HMAC-SHA256 with the session's MAC key over direction | nonce, truncated. */
+// HMAC-SHA256 with the session's MAC key over direction | nonce, truncated.
 int ultrasonic_echo_tag(const session_key_t* key, unsigned direction,
                         const unsigned char nonce[ULTRASONIC_ECHO_NONCE_SIZE],
                         unsigned char tag[ULTRASONIC_ECHO_TAG_SIZE]) {
@@ -141,8 +141,8 @@ static int send_msg(SST_session_ctx_t* s, unsigned char* m, unsigned len) {
     return session_ctl_send(s, m, len);
 }
 
-/* Reads exactly one secure message, which must be `len` bytes of `type`;
- * anything else (timeout, EOF, wrong type/size/order) aborts the run. */
+// Reads exactly one secure message, which must be `len` bytes of `type`;
+// anything else (timeout, EOF, wrong type/size/order) aborts the run.
 static int recv_msg(SST_session_ctx_t* s, unsigned char type,
                     unsigned char* out, unsigned len) {
     unsigned char prefix[MSG_HEADER];
@@ -160,9 +160,9 @@ static void params_msg(unsigned char* m, unsigned char type,
     put32(m + MSG_HEADER + SESSION_KEY_ID_SIZE + 4, c->response_timeout_ms);
 }
 
-/* This side challenges its peer and times the acoustic answer. A wrong,
- * late or missing answer is a completed (failed) direction; only TCP or
- * audio-device failures abort. */
+// This side challenges its peer and times the acoustic answer. A wrong,
+// late or missing answer is a completed (failed) direction; only TCP or
+// audio-device failures abort.
 static int run_verifier(SST_session_ctx_t* s, const ultrasonic_echo_config* c,
                         const ultrasonic_echo_audio* a, unsigned dir,
                         ultrasonic_echo_result* r) {
@@ -170,8 +170,8 @@ static int run_verifier(SST_session_ctx_t* s, const ultrasonic_echo_config* c,
     unsigned char heard[256], expected[ULTRASONIC_ECHO_TAG_SIZE];
     unsigned char done[MSG_DONE_SIZE];
     r->direction = dir;
-    /* Capture is ready before the challenge exists, so a fast answer can't
-     * be missed; nothing is flushed after the challenge goes out. */
+    // Capture is ready before the challenge exists, so a fast answer can't
+    // be missed; nothing is flushed after the challenge goes out.
     if (a->rx_begin(a->ctx)) {
         SST_print_error("Ultrasound echo: could not start audio capture.");
         return -1;
@@ -264,9 +264,9 @@ int ultrasonic_echo_run(SST_session_ctx_t* session,
                                 &saved))
         goto done;
 
-    /* Both sides opened their audio before getting here, so READY also
-     * means the responder is ready to play and capture. No timed nonce is
-     * revealed yet. */
+    // Both sides opened their audio before getting here, so READY also
+    // means the responder is ready to play and capture. No timed nonce is
+    // revealed yet.
     params_msg(mine, initiator ? MSG_INIT : MSG_READY, &session->s_key, config);
     if (initiator) {
         if (send_msg(session, mine, sizeof(mine)) ||

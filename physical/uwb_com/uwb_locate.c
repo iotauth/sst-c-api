@@ -1,5 +1,5 @@
-/* UWB absolute-position check: plan parsing, trilateration and the
- * requester-locates exchange over an SST session. See uwb_locate.h. */
+// UWB absolute-position check: plan parsing, trilateration and the
+// requester-locates exchange over an SST session. See uwb_locate.h.
 #include "uwb_locate.h"
 
 #include <math.h>
@@ -39,8 +39,8 @@ int uwb_locate_plan_config(const char* plan, uwb_locate_config* c) {
     int params;
     if (!c) return -1;
     memset(c, 0, sizeof(*c));
-    /* POSITION_IN_REGION is the requirement; UWB_POSITION ranges one way, so
-     * the topology is ANCHORED rather than the mutual proximity topology. */
+    // POSITION_IN_REGION is the requirement; UWB_POSITION ranges one way, so
+    // the topology is ANCHORED rather than the mutual proximity topology.
     int rc = plan_check(plan, "POSITION_IN_REGION", "UWB_POSITION", "ANCHORED",
                         &j, &params);
     if (rc != 1) return rc;
@@ -96,9 +96,9 @@ int uwb_locate_session_params(const session_key_t* key, unsigned anchor_index,
     return 0;
 }
 
-/* Linearized least-squares trilateration: subtracting anchor 0's circle
- * equation from each other anchor's leaves the linear system A[x;y] = b, which
- * is solved by the 2x2 normal equations (A^T A)[x;y] = A^T b. */
+// Linearized least-squares trilateration: subtracting anchor 0's circle
+// equation from each other anchor's leaves the linear system A[x;y] = b, which
+// is solved by the 2x2 normal equations (A^T A)[x;y] = A^T b.
 int uwb_locate_trilaterate(const uwb_locate_config* c, const int* dist_cm,
                            int* x_cm, int* y_cm) {
     if (!c || !dist_cm || c->n_anchors < UWB_LOCATE_MIN_ANCHORS) return -1;
@@ -116,15 +116,15 @@ int uwb_locate_trilaterate(const uwb_locate_config* c, const int* dist_cm,
         b2 += ay * bi;
     }
     double det = a11 * a22 - a12 * a12;
-    /* Collinear/coincident anchors make A^T A singular. The test is relative
-     * to its scale: with coordinates near UWB_LOCATE_COORD_LIMIT the terms
-     * are ~1e20, and rounding alone leaves |det| far above any fixed
-     * epsilon. */
+    // Collinear/coincident anchors make A^T A singular. The test is relative
+    // to its scale: with coordinates near UWB_LOCATE_COORD_LIMIT the terms
+    // are ~1e20, and rounding alone leaves |det| far above any fixed
+    // epsilon.
     if (!(fabs(det) > 1e-9 * a11 * a22)) return -1;
     double x = (a22 * b1 - a12 * b2) / det;
     double y = (-a12 * b1 + a11 * b2) / det;
-    /* A solution this far out means inconsistent (or forged) ranges, not a
-     * position to judge; it also could not be cast to int. */
+    // A solution this far out means inconsistent (or forged) ranges, not a
+    // position to judge; it also could not be cast to int.
     if (!isfinite(x) || !isfinite(y) || fabs(x) > UWB_LOCATE_SOLVE_LIMIT ||
         fabs(y) > UWB_LOCATE_SOLVE_LIMIT)
         return -1;
@@ -133,18 +133,18 @@ int uwb_locate_trilaterate(const uwb_locate_config* c, const int* dist_cm,
     return 0;
 }
 
-/* Control messages inside secure messages: 'U' 'P' version type | body.
- * The target (anchors) drives the sequence and measures: for each anchor it
- * asks the tag to respond (START), waits until the tag is listening (READY),
- * ranges that anchor from its own board, then releases the tag (NEXT). After
- * the last anchor it trilaterates and sends its verdict and solved point
- * (DONE). START/READY/NEXT carry the anchor index (1 byte); DONE carries
- * verdict | x | y | error (i32 BE). */
+// Control messages inside secure messages: 'U' 'P' version type | body.
+// The target (anchors) drives the sequence and measures: for each anchor it
+// asks the tag to respond (START), waits until the tag is listening (READY),
+// ranges that anchor from its own board, then releases the tag (NEXT). After
+// the last anchor it trilaterates and sends its verdict and solved point
+// (DONE). START/READY/NEXT carry the anchor index (1 byte); DONE carries
+// verdict | x | y | error (i32 BE).
 enum { MSG_START = 1, MSG_READY = 2, MSG_NEXT = 3, MSG_DONE = 4 };
 #define MSG_HEADER 4
 #define MSG_IDX_SIZE (MSG_HEADER + 1)
 #define MSG_DONE_SIZE (MSG_HEADER + 1 + 4 + 4 + 4)
-/* Beyond the ranging windows: radio start-up and control I/O. */
+// Beyond the ranging windows: radio start-up and control I/O.
 #define CONTROL_SLACK_MS 15000u
 
 static void put_i32(unsigned char* p, int32_t v) {
@@ -171,8 +171,8 @@ static int recv_ctl(SST_session_ctx_t* s, unsigned char type, unsigned char* m,
                                               type};
     return session_ctl_recv(s, prefix, sizeof(prefix), m, len, "UWB locate");
 }
-/* Like recv_ctl but also matches the anchor index, so a message meant for one
- * anchor cannot be mistaken for another's. */
+// Like recv_ctl but also matches the anchor index, so a message meant for one
+// anchor cannot be mistaken for another's.
 static int recv_ctl_idx(SST_session_ctx_t* s, unsigned char type,
                         unsigned char idx, unsigned char* m, unsigned len) {
     const unsigned char prefix[MSG_IDX_SIZE] = {'U', 'P', UWB_LOCATE_VERSION,
@@ -192,17 +192,17 @@ int uwb_locate_run_tag(SST_session_ctx_t* session, const uwb_locate_config* c,
     if (!session || session->sock < 0 || !uwb_locate_config_valid(c) || !tag ||
         !tag->respond || !tag->stop)
         return -1;
-    /* Each NEXT follows one anchor's whole ranging window, so a single read on
-     * the session may wait that long. */
+    // Each NEXT follows one anchor's whole ranging window, so a single read on
+    // the session may wait that long.
     session_ctl_timeout saved;
     if (session_ctl_timeout_set(session->sock, c->timeout_ms + CONTROL_SLACK_MS,
                                 &saved))
         return -1;
     int rc = -1;
     if (freshness_now_us(&r->observed_not_before_us)) goto out;
-    /* The tag only responds: for each anchor it starts responding, tells the
-     * target it is listening (READY), and keeps responding until the target has
-     * finished ranging that anchor (NEXT). It never measures or judges. */
+    // The tag only responds: for each anchor it starts responding, tells the
+    // target it is listening (READY), and keeps responding until the target has
+    // finished ranging that anchor (NEXT). It never measures or judges.
     for (int i = 0; i < c->n_anchors; ++i) {
         uwb_range_session params;
         unsigned char idx = (unsigned char)i, m[MSG_IDX_SIZE];
@@ -223,13 +223,13 @@ int uwb_locate_run_tag(SST_session_ctx_t* session, const uwb_locate_config* c,
     if (recv_ctl(session, MSG_DONE, d, MSG_DONE_SIZE) || d[MSG_HEADER] > 1)
         goto out;
     if (freshness_now_us(&r->collection_completed_us)) goto out;
-    /* The target's authenticated verdict and solved position. */
+    // The target's authenticated verdict and solved position.
     r->local_pass = d[MSG_HEADER] ? 1 : 0;
     r->x_cm = get_i32(d + MSG_HEADER + 1);
     r->y_cm = get_i32(d + MSG_HEADER + 5);
     r->error_cm = get_i32(d + MSG_HEADER + 9);
-    /* The target reports a zero error when it solved no point, while a solved
-     * point that fails lies beyond the tolerance (at least 1 cm). */
+    // The target reports a zero error when it solved no point, while a solved
+    // point that fails lies beyond the tolerance (at least 1 cm).
     r->solved = r->local_pass || r->error_cm != 0;
     rc = r->local_pass;
 out:
@@ -251,16 +251,16 @@ int uwb_locate_run_anchors(SST_session_ctx_t* session,
         if (!anchor_radios[i] || !anchor_radios[i]->initiate ||
             !anchor_radios[i]->stop)
             return -1;
-    /* Each anchor ranges for up to timeout_ms; READY from the tag is quick. */
+    // Each anchor ranges for up to timeout_ms; READY from the tag is quick.
     session_ctl_timeout saved;
     if (session_ctl_timeout_set(session->sock, c->timeout_ms + CONTROL_SLACK_MS,
                                 &saved))
         return -1;
     int rc = -1, all_ranged = 1;
     if (freshness_now_us(&r->observed_not_before_us)) goto out;
-    /* This side measures: for each anchor it asks the tag to respond (START),
-     * waits until the tag is listening (READY), initiates DS-TWR from that
-     * anchor's own board, then releases the tag (NEXT). */
+    // This side measures: for each anchor it asks the tag to respond (START),
+    // waits until the tag is listening (READY), initiates DS-TWR from that
+    // anchor's own board, then releases the tag (NEXT).
     for (int i = 0; i < c->n_anchors; ++i) {
         uwb_range_session params;
         int dist[UWB_RANGE_MAX_SAMPLES];

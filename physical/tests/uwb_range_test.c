@@ -1,7 +1,7 @@
-/* Portable test for the mutual UWB ranging check: real SST secure messages
- * over a socketpair, with a simulated radio pair that ranges only while the
- * peer is responding with the same FiRa parameters. Checks plan parsing and
- * protocol logic only, not radio behaviour. */
+// Portable test for the mutual UWB ranging check: real SST secure messages
+// over a socketpair, with a simulated radio pair that ranges only while the
+// peer is responding with the same FiRa parameters. Checks plan parsing and
+// protocol logic only, not radio behaviour.
 #include "../uwb_com/uwb_range.h"
 
 #include <assert.h>
@@ -14,7 +14,7 @@
 
 #include "../physical_com/freshness.h"
 
-/* What both simulated radios share: who is responding, with what. */
+// What both simulated radios share: who is responding, with what.
 typedef struct {
     pthread_mutex_t lock;
     int responding;
@@ -27,10 +27,10 @@ typedef struct endpoint {
     air* air;
     int initiator, rc;
     struct endpoint* peer;
-    int distance_cm; /* what this side measures when ranging works */
-    int short_by;    /* returns this many fewer ranges than asked */
+    int distance_cm;  // what this side measures when ranging works
+    int short_by;     // returns this many fewer ranges than asked
     int fail_initiate, fail_respond;
-    unsigned respond_hold_ms; /* how long this side's responder phase takes */
+    unsigned respond_hold_ms;  // how long this side's responder phase takes
     uint64_t initiated_at, responded_at;
     uwb_range_result result;
 } endpoint;
@@ -42,7 +42,7 @@ static int respond(void* ctx, const uwb_range_session* s) {
     e->air->responding = 1;
     e->air->params = *s;
     pthread_mutex_unlock(&e->air->lock);
-    /* A failure may come after the radio has already started responding. */
+    // A failure may come after the radio has already started responding.
     return e->fail_respond ? -1 : 0;
 }
 
@@ -56,7 +56,7 @@ static int initiate(void* ctx, const uwb_range_session* s, unsigned samples,
     int match = e->air->responding && !memcmp(&e->air->params, s, sizeof(*s));
     pthread_mutex_unlock(&e->air->lock);
     if (!match) return 0;
-    /* The peer is responding: its responder phase lasts this long. */
+    // The peer is responding: its responder phase lasts this long.
     if (e->peer->respond_hold_ms) usleep(e->peer->respond_hold_ms * 1000u);
     int n = (int)samples - e->short_by;
     for (int i = 0; i < n; ++i) distances_cm[i] = e->distance_cm + i % 3 - 1;
@@ -76,7 +76,7 @@ static void* run_endpoint(void* ctx) {
     uwb_range_radio radio = {e, respond, initiate, stop};
     e->rc = uwb_range_run(&e->session, &e->config, e->initiator, &radio,
                           &e->result);
-    /* An aborting side must not leave its peer waiting on the socket. */
+    // An aborting side must not leave its peer waiting on the socket.
     if (e->rc < 0) shutdown(e->session.sock, SHUT_RDWR);
     return NULL;
 }
@@ -85,7 +85,7 @@ static air shared_air = {.lock = PTHREAD_MUTEX_INITIALIZER};
 
 static void init(endpoint e[2]) {
     memset(e, 0, sizeof(endpoint) * 2);
-    /* A fresh air per scenario, its lock included. */
+    // A fresh air per scenario, its lock included.
     pthread_mutex_destroy(&shared_air.lock);
     memset(&shared_air, 0, sizeof(shared_air));
     pthread_mutex_init(&shared_air.lock, NULL);
@@ -145,7 +145,7 @@ static void plan_tests(void) {
     assert(uwb_range_plan_config(plan_with("DUMMY", "{}"), &c) == 0);
     assert(uwb_range_plan_config(
                "{\"requiredChecks\":[],\"verificationPlan\":{}}", &c) == 0);
-    /* Another medium's method is not ours to accept. */
+    // Another medium's method is not ours to accept.
     assert(
         uwb_range_plan_config(plan_with("BLE_RSSI",
                                         "{\"min_rssi_dbm\":-60,\"samples\":20,"
@@ -194,8 +194,8 @@ static void start_action(void* ctx) {
     ++started;
 }
 
-/* The gate over the requester's own UWB evidence, after the whole mutual
- * run, with a plan bound of `bound_ms`. */
+// The gate over the requester's own UWB evidence, after the whole mutual
+// run, with a plan bound of `bound_ms`.
 static gate_decision gate_requester(const endpoint* e, unsigned bound_ms) {
     session_key_t key = e->session.s_key;
     snprintf(key.challenge, sizeof(key.challenge),
@@ -215,10 +215,10 @@ static gate_decision gate_requester(const endpoint* e, unsigned bound_ms) {
 
 static void freshness_tests(void) {
     endpoint e[2];
-    /* The requester measures first (direction 1), then responds while the
-     * target measures (direction 2), which here takes 200 ms. Its evidence
-     * keeps its own measurement's time: neither its responder phase nor the
-     * target's report moves it, so that wait counts toward its age. */
+    // The requester measures first (direction 1), then responds while the
+    // target measures (direction 2), which here takes 200 ms. Its evidence
+    // keeps its own measurement's time: neither its responder phase nor the
+    // target's report moves it, so that wait counts toward its age.
     init(e);
     e[0].respond_hold_ms = 200;
     exchange(e);
@@ -234,12 +234,12 @@ static void freshness_tests(void) {
     uint64_t now;
     assert(freshness_now_us(&now) == 0);
     assert(now - e[0].result.observed_not_before_us >= 200000);
-    /* Stale after waiting for the reverse direction: the action never
-     * starts. With a bound covering the wait, it starts exactly once. */
+    // Stale after waiting for the reverse direction: the action never
+    // starts. With a bound covering the wait, it starts exactly once.
     started = 0;
     assert(gate_requester(&e[0], 100) == GATE_STALE_EVIDENCE && started == 0);
     assert(gate_requester(&e[0], 10000) == GATE_ALLOW && started == 1);
-    /* A failed own measurement is denied even though the peer passed. */
+    // A failed own measurement is denied even though the peer passed.
     init(e);
     e[0].distance_cm = 300;
     exchange(e);
@@ -249,14 +249,14 @@ static void freshness_tests(void) {
 }
 
 int main(void) {
-    /* A side writing to a peer that already aborted must see EPIPE. */
+    // A side writing to a peer that already aborted must see EPIPE.
     signal(SIGPIPE, SIG_IGN);
     plan_tests();
     params_tests();
     freshness_tests();
     endpoint e[2];
 
-    /* Both near: both pass, each sees the other's report. */
+    // Both near: both pass, each sees the other's report.
     init(e);
     e[1].distance_cm = 80;
     exchange(e);
@@ -267,26 +267,26 @@ int main(void) {
            e[0].result.peer_median_cm == 80);
     assert(e[1].result.peer_median_cm == 60);
 
-    /* One side measures too far: only that side fails. */
+    // One side measures too far: only that side fails.
     init(e);
     e[1].distance_cm = 300;
     exchange(e);
     assert(e[0].rc == 1 && e[1].rc == 0);
     assert(!e[0].result.peer_reported_pass && e[1].result.peer_reported_pass);
 
-    /* Exactly at the limit passes. */
+    // Exactly at the limit passes.
     init(e);
-    e[0].distance_cm = e[1].distance_cm = 100; /* median 100, limit 100 */
+    e[0].distance_cm = e[1].distance_cm = 100;  // median 100, limit 100
     exchange(e);
     assert(e[0].rc == 1 && e[1].rc == 1);
 
-    /* Too few ranges in time: a completed, failed check, not an abort. */
+    // Too few ranges in time: a completed, failed check, not an abort.
     init(e);
     e[0].short_by = 2;
     exchange(e);
     assert(e[0].rc == 0 && e[0].result.samples == 3 && e[1].rc == 1);
 
-    /* A radio failure aborts that side, and its peer is not left waiting. */
+    // A radio failure aborts that side, and its peer is not left waiting.
     init(e);
     e[0].fail_initiate = 1;
     exchange(e);
@@ -295,9 +295,9 @@ int main(void) {
     e[1].fail_respond = 1;
     exchange(e);
     assert(e[0].rc == -1 && e[1].rc == -1);
-    assert(!shared_air.responding); /* the failed responder was stopped */
+    assert(!shared_air.responding);  // the failed responder was stopped
 
-    /* Invalid config is rejected before anything is sent. */
+    // Invalid config is rejected before anything is sent.
     init(e);
     e[0].config.samples = e[1].config.samples = 0;
     exchange(e);

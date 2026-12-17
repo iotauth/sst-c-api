@@ -377,13 +377,13 @@ SST_session_ctx_t* server_secure_comm_setup_via_ir(
     return session_ctx;
 }
 
-/* The HK adapter shares the handshake's wiring and prebuilt pulse waves.
- * Slow controls use byte framing; rapid response bits deliberately bypass
- * the byte encoder's IR_INTER_BIT_GAP_US settle delay. No
- * logging/allocation/crypto in a round. */
+// The HK adapter shares the handshake's wiring and prebuilt pulse waves.
+// Slow controls use byte framing; rapid response bits deliberately bypass
+// the byte encoder's IR_INTER_BIT_GAP_US settle delay. No
+// logging/allocation/crypto in a round.
 static int hk_send_control(void* ctx, const unsigned char* p, unsigned n) {
     (void)ctx;
-    gpioDelay(IR_INTER_BIT_GAP_US); /* Give peer time to enter frame RX. */
+    gpioDelay(IR_INTER_BIT_GAP_US);  // Give peer time to enter frame RX.
     return ir_tx_buf(p, (int)n);
 }
 static int hk_recv_control(void* ctx, unsigned char* p, unsigned n) {
@@ -409,15 +409,15 @@ static int hk_recv_bit(void* ctx, unsigned char* bit, uint32_t* end) {
     }
     uint32_t pulse = gpioTick();
     while (gpioRead(IR_RX_GPIO) == IR_ACTIVE_LEVEL) {
-        /* Wait out the whole pulse, however long, so the next call starts at
-         * a fresh edge. Still active after 10 ms is a stuck line: a loss. */
+        // Wait out the whole pulse, however long, so the next call starts at
+        // a fresh edge. Still active after 10 ms is a stuck line: a loss.
         if ((uint32_t)(gpioTick() - pulse) > 10000) return -1;
     }
     *end = gpioTick();
     uint32_t width = *end - pulse;
-    /* Reject glitches/overlong symbols, rather than treating every pulse as a
-     * bit. The whole pulse was consumed, so this is a glitched round, not a
-     * loss. */
+    // Reject glitches/overlong symbols, rather than treating every pulse as a
+    // bit. The whole pulse was consumed, so this is a glitched round, not a
+    // loss.
     if (width < 150 || width > 900) return HK_RECV_GLITCH;
     *bit = width < IR_BIT_THRESHOLD_US ? 0 : 1;
     return 0;

@@ -1,4 +1,4 @@
-/* Physical-context freshness gate; see freshness.h. */
+// Physical-context freshness gate; see freshness.h.
 #include "freshness.h"
 
 #include <string.h>
@@ -74,9 +74,9 @@ void action_evidence_invalidate(action_evidence* e, const char* check) {
 int action_evidence_record(action_evidence* e, const char* check,
                            const char* method, const physical_evidence* ev) {
     if (!e) return -1;
-    /* The earlier evidence goes even when this record is refused. */
+    // The earlier evidence goes even when this record is refused.
     action_evidence_invalidate(e, check);
-    /* DUMMY stands in for an unimplemented sensor; it is never evidence. */
+    // DUMMY stands in for an unimplemented sensor; it is never evidence.
     if (!ev || !method || !strcmp(method, "DUMMY")) return -1;
     if (e->count == FRESHNESS_MAX_CHECKS) return -1;
     unsigned i = e->count;
@@ -116,7 +116,7 @@ const char* gate_decision_name(gate_decision d) {
     return "UNKNOWN";
 }
 
-/* One check's decision at now_us. */
+// One check's decision at now_us.
 static gate_decision judge(const action_evidence* e, const freshness_check* c,
                            uint64_t now_us, int* present, physical_evidence* ev,
                            uint64_t* age_us) {
@@ -226,10 +226,10 @@ gate_decision action_gate_run(const session_key_t* key, const char* action,
         if (start)
             start(start_ctx);
         else
-            d = r->decision = GATE_INVALID_PLAN; /* nothing to start */
+            d = r->decision = GATE_INVALID_PLAN;  // nothing to start
     }
-    /* Logged only after the start: nothing may sit between the decision
-     * and the action. */
+    // Logged only after the start: nothing may sit between the decision
+    // and the action.
     log_report(action ? action : "(none)", r);
     return d;
 }

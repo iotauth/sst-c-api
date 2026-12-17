@@ -31,9 +31,9 @@ static int physical_wifi_send_ready(SST_session_ctx_t* session) {
     return session_ctl_send(session, msg, sizeof(msg));
 }
 
-/* Locker: after the handshake, start the measurement AP with the Auth-provided
- * credentials, listen, signal the robot, and accept its measurement socket.
- * Sets o->co.wifi_measure_sock. @return 0 or -1. */
+// Locker: after the handshake, start the measurement AP with the Auth-provided
+// credentials, listen, signal the robot, and accept its measurement socket.
+// Sets o->co.wifi_measure_sock. @return 0 or -1.
 static int physical_wifi_measure_setup_locker(physical_options* o,
                                               SST_session_ctx_t* session) {
     wifi_measure_cfg cfg;
@@ -91,8 +91,8 @@ static int physical_ble_send_ready(SST_session_ctx_t* session) {
 }
 #endif
 
-/* Locker: signal the robot over the control session, then advertise and accept
- * the BLE L2CAP measurement link. Sets o->co.ble_measure_sock. @return 0/-1. */
+// Locker: signal the robot over the control session, then advertise and accept
+// the BLE L2CAP measurement link. Sets o->co.ble_measure_sock. @return 0/-1.
 static int physical_ble_measure_setup_locker(physical_options* o,
                                              SST_session_ctx_t* session) {
 #ifndef HAVE_BT_TRANSPORT

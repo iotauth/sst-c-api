@@ -1,7 +1,7 @@
-/* Authenticated BLE connection response-time check; see ble_timing.h.
- * The challenge/response exchange mirrors wifi_timing.c (a connected stream
- * socket + session MAC key), with a BLE-specific domain label and wire tag,
- * plus a helper to drive the LE connection interval down and read it back. */
+// Authenticated BLE connection response-time check; see ble_timing.h.
+// The challenge/response exchange mirrors wifi_timing.c (a connected stream
+// socket + session MAC key), with a BLE-specific domain label and wire tag,
+// plus a helper to drive the LE connection interval down and read it back.
 #include "ble_timing.h"
 
 #include <bluetooth/bluetooth.h>
@@ -22,19 +22,19 @@
 #include "../physical_com/freshness.h"
 #include "../physical_com/session_ctl.h"
 
-/* Wire messages, each one plaintext frame on the BLE L2CAP socket (LE round):
- *   challenge: 'B' 'L' 'C' VER | dir(1) | round(2) | nonce(16)
- *   response : 'B' 'L' 'R' VER | dir(1) | round(2) | tag(16)                */
+// Wire messages, each one plaintext frame on the BLE L2CAP socket (LE round):
+//   challenge: 'B' 'L' 'C' VER | dir(1) | round(2) | nonce(16)
+//   response : 'B' 'L' 'R' VER | dir(1) | round(2) | tag(16)
 #define BT_VER 1
 #define BT_HDR 4
 #define BT_CHAL_SIZE (BT_HDR + 1 + 2 + BLE_TIMING_NONCE_SIZE)
 #define BT_RESP_SIZE (BT_HDR + 1 + 2 + BLE_TIMING_TAG_SIZE)
 static const unsigned char BT_LABEL[] = "IoTAuth ble timing v1";
-/* The peer may start the exchange later than this side (e.g. while it still
- * reads the RSSI report on the session), so a prover waits this much longer
- * than the receive timeout for its first challenge. */
+// The peer may start the exchange later than this side (e.g. while it still
+// reads the RSSI report on the session), so a prover waits this much longer
+// than the receive timeout for its first challenge.
 #define BT_START_SLACK_MS 15000u
-/* How long to wait for the controller to report a connection update. */
+// How long to wait for the controller to report a connection update.
 #define BT_INTERVAL_WAIT_US 5000000u
 
 static int write_all(int fd, const unsigned char* buf, size_t n) {
@@ -57,15 +57,15 @@ static int read_exact(int fd, unsigned char* buf, size_t n) {
         ssize_t r = read(fd, buf + off, n - off);
         if (r < 0) {
             if (errno == EINTR) continue;
-            return -1; /* includes EAGAIN/EWOULDBLOCK: the receive timed out */
+            return -1;  // includes EAGAIN/EWOULDBLOCK: the receive timed out
         }
-        if (r == 0) return -1; /* peer closed */
+        if (r == 0) return -1;  // peer closed
         off += (size_t)r;
     }
     return 0;
 }
 
-/* tag = HMAC-SHA-256(session MAC key, label | dir | round | nonce)[:16]. */
+// tag = HMAC-SHA-256(session MAC key, label | dir | round | nonce)[:16].
 static int bt_tag(const session_key_t* key, unsigned dir, unsigned round,
                   const unsigned char nonce[BLE_TIMING_NONCE_SIZE],
                   unsigned char tag[BLE_TIMING_TAG_SIZE]) {
@@ -93,9 +93,9 @@ static int cmp_u64(const void* a, const void* b) {
     return x < y ? -1 : x > y ? 1 : 0;
 }
 
-/* This side, as prover for `dir`: answer each challenge. Waits up to
- * `tmo_ms` for each challenge, plus BT_START_SLACK_MS for the first; the
- * caller restores the socket's own timeout afterwards. */
+// This side, as prover for `dir`: answer each challenge. Waits up to
+// `tmo_ms` for each challenge, plus BT_START_SLACK_MS for the first; the
+// caller restores the socket's own timeout afterwards.
 static int prove_dir(int sock, const session_key_t* key, unsigned dir,
                      unsigned rounds, unsigned tmo_ms) {
     session_ctl_timeout unused;
@@ -120,13 +120,13 @@ static int prove_dir(int sock, const session_key_t* key, unsigned dir,
         if (bt_tag(key, dir, i, chal + BT_HDR + 3, resp + BT_HDR + 3))
             return -1;
         if (write_all(sock, resp, sizeof(resp))) return -1;
-        /* Only after answering, so the peer's timed round trip excludes it. */
+        // Only after answering, so the peer's timed round trip excludes it.
         if (i == 1 && session_ctl_timeout_set(sock, tmo_ms, &unused)) return -1;
     }
     return 0;
 }
 
-/* This side, as verifier for `dir`: challenge and time each response. */
+// This side, as verifier for `dir`: challenge and time each response.
 static void verify_dir(int sock, const session_key_t* key, unsigned dir,
                        const ble_timing_config* c, ble_timing_result* out,
                        int* aborted) {
@@ -236,7 +236,7 @@ int ble_timing_run(int sock, const session_key_t* key, int initiator,
     return rc;
 }
 
-/* ---- LE connection interval request + readback (central side) ---- */
+// ---- LE connection interval request + readback (central side) ----
 
 int ble_timing_request_interval(int sock, uint16_t want_units,
                                 uint16_t* got_units) {
@@ -256,9 +256,9 @@ int ble_timing_request_interval(int sock, uint16_t want_units,
         return -1;
     }
 
-    /* Capture Command Status and LE Meta events on a copy filter so we can
-     * see a refused command and read the negotiated interval from LE
-     * Connection Update Complete. */
+    // Capture Command Status and LE Meta events on a copy filter so we can
+    // see a refused command and read the negotiated interval from LE
+    // Connection Update Complete.
     struct hci_filter nf, of;
     socklen_t olen = sizeof(of);
     if (getsockopt(dd, SOL_HCI, HCI_FILTER, &of, &olen) < 0) {
@@ -280,7 +280,7 @@ int ble_timing_request_interval(int sock, uint16_t want_units,
     cp.min_interval = htobs(want_units);
     cp.max_interval = htobs(want_units);
     cp.latency = htobs(0);
-    cp.supervision_timeout = htobs(0x00C8); /* 2 s */
+    cp.supervision_timeout = htobs(0x00C8);  // 2 s
     cp.min_ce_length = htobs(0);
     cp.max_ce_length = htobs(0);
 
@@ -290,8 +290,8 @@ int ble_timing_request_interval(int sock, uint16_t want_units,
         goto out;
     }
 
-    /* Wait (bounded) for LE Connection Update Complete for our handle; a
-     * failed Command Status means it will not come. */
+    // Wait (bounded) for LE Connection Update Complete for our handle; a
+    // failed Command Status means it will not come.
     uint64_t deadline_us;
     if (freshness_now_us(&deadline_us)) goto out;
     deadline_us += BT_INTERVAL_WAIT_US;
@@ -308,7 +308,7 @@ int ble_timing_request_interval(int sock, uint16_t want_units,
             if (errno == EAGAIN || errno == EINTR) continue;
             break;
         }
-        /* buf[0]=HCI_EVENT_PKT, [1]=event code, [2]=plen, then the event */
+        // buf[0]=HCI_EVENT_PKT, [1]=event code, [2]=plen, then the event
         if (n < 1 + HCI_EVENT_HDR_SIZE) continue;
         unsigned char* body = buf + (1 + HCI_EVENT_HDR_SIZE);
         ssize_t elen = n - (1 + HCI_EVENT_HDR_SIZE);
@@ -323,7 +323,7 @@ int ble_timing_request_interval(int sock, uint16_t want_units,
                     cs->status);
             break;
         }
-        /* [3]=LE subevent, then its parameters */
+        // [3]=LE subevent, then its parameters
         if (buf[1] != EVT_LE_META_EVENT ||
             elen < 1 + EVT_LE_CONN_UPDATE_COMPLETE_SIZE ||
             body[0] != EVT_LE_CONN_UPDATE_COMPLETE)

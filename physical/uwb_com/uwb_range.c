@@ -1,5 +1,5 @@
-/* Mutual UWB ranging check: plan parsing and the two-direction exchange
- * over an SST session. */
+// Mutual UWB ranging check: plan parsing and the two-direction exchange
+// over an SST session.
 #include "uwb_range.h"
 
 #include <openssl/crypto.h>
@@ -58,18 +58,18 @@ int uwb_range_session_params(const session_key_t* key, unsigned direction,
     memcpy(out->vupper64, digest, UWB_RANGE_VUPPER64_SIZE);
     uint32_t id = (uint32_t)digest[8] << 24 | (uint32_t)digest[9] << 16 |
                   (uint32_t)digest[10] << 8 | digest[11];
-    out->session_id = (id & 0x7fffffffu) | 1u; /* nonzero, positive */
+    out->session_id = (id & 0x7fffffffu) | 1u;  // nonzero, positive
     OPENSSL_cleanse(digest, sizeof(digest));
     return 0;
 }
 
-/* Control messages, inside secure messages: 'U' 'R' version type | body.
- * START/READY: direction. DONE: direction | verdict | median_cm (i16 BE). */
+// Control messages, inside secure messages: 'U' 'R' version type | body.
+// START/READY: direction. DONE: direction | verdict | median_cm (i16 BE).
 enum { MSG_START = 1, MSG_READY = 2, MSG_DONE = 3 };
 #define MSG_HEADER 4
 #define MSG_DIR_SIZE (MSG_HEADER + 1)
 #define MSG_DONE_SIZE (MSG_HEADER + 1 + 1 + 2)
-/* Beyond one side's collection window: radio start-up and control I/O. */
+// Beyond one side's collection window: radio start-up and control I/O.
 #define CONTROL_SLACK_MS 15000u
 
 static int send_msg(SST_session_ctx_t* s, unsigned char type,
@@ -79,7 +79,7 @@ static int send_msg(SST_session_ctx_t* s, unsigned char type,
     return session_ctl_send(s, m, MSG_HEADER + len);
 }
 
-/* Reads exactly one secure message of `type` for `direction`. */
+// Reads exactly one secure message of `type` for `direction`.
 static int recv_msg(SST_session_ctx_t* s, unsigned char type,
                     unsigned direction, unsigned char* m, unsigned len) {
     const unsigned char prefix[MSG_HEADER + 1] = {
@@ -92,7 +92,7 @@ static int cmp_int(const void* a, const void* b) {
     return (x > y) - (x < y);
 }
 
-/* This side initiates and measures for `dir`; the peer responds. */
+// This side initiates and measures for `dir`; the peer responds.
 static int measure(SST_session_ctx_t* s, const uwb_range_config* c,
                    const uwb_range_radio* radio, unsigned dir,
                    uwb_range_result* r) {
@@ -103,8 +103,8 @@ static int measure(SST_session_ctx_t* s, const uwb_range_config* c,
         send_msg(s, MSG_START, &d, 1) ||
         recv_msg(s, MSG_READY, dir, m, sizeof(m)))
         return -1;
-    /* Before the radio starts this session: initiate() only counts reports
-     * that follow its start command's "ok". */
+    // Before the radio starts this session: initiate() only counts reports
+    // that follow its start command's "ok".
     if (freshness_now_us(&r->observed_not_before_us)) return -1;
     int n = radio->initiate(radio->ctx, &params, c->samples, c->timeout_ms,
                             distances);
@@ -120,7 +120,7 @@ static int measure(SST_session_ctx_t* s, const uwb_range_config* c,
         r->median_cm = n % 2 ? distances[n / 2]
                              : (distances[n / 2 - 1] + distances[n / 2]) / 2;
     }
-    /* Fewer ranges than required is a completed, failed check. */
+    // Fewer ranges than required is a completed, failed check.
     r->local_pass =
         n == (int)c->samples && r->median_cm <= (int)c->max_distance_cm;
     int16_t med = (int16_t)(r->median_cm < -32768  ? -32768
@@ -132,7 +132,7 @@ static int measure(SST_session_ctx_t* s, const uwb_range_config* c,
     return send_msg(s, MSG_DONE, done, sizeof(done));
 }
 
-/* The peer initiates and measures for `dir`; this side responds. */
+// The peer initiates and measures for `dir`; this side responds.
 static int respond(SST_session_ctx_t* s, const uwb_range_radio* radio,
                    unsigned dir, uwb_range_result* r) {
     uwb_range_session params;
@@ -142,7 +142,7 @@ static int respond(SST_session_ctx_t* s, const uwb_range_radio* radio,
         return -1;
     if (radio->respond(radio->ctx, &params)) {
         SST_print_error("UWB range: could not start responding.");
-        radio->stop(radio->ctx); /* it may have started before failing */
+        radio->stop(radio->ctx);  // it may have started before failing
         return -1;
     }
     int rc = send_msg(s, MSG_READY, &d, 1) ||
@@ -167,7 +167,7 @@ int uwb_range_run(SST_session_ctx_t* session, const uwb_range_config* c,
     if (!session || session->sock < 0 || !uwb_range_config_valid(c) || !radio ||
         !radio->respond || !radio->initiate || !radio->stop)
         return -1;
-    /* The peer may be collecting for up to timeout_ms before it replies. */
+    // The peer may be collecting for up to timeout_ms before it replies.
     session_ctl_timeout saved;
     if (session_ctl_timeout_set(session->sock, c->timeout_ms + CONTROL_SLACK_MS,
                                 &saved))

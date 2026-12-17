@@ -1,4 +1,4 @@
-/* BLE advertising/scanning radio over raw HCI; see ble_adv_rssi_device.h. */
+// BLE advertising/scanning radio over raw HCI; see ble_adv_rssi_device.h.
 #include "ble_adv_rssi_device.h"
 
 #include <bluetooth/bluetooth.h>
@@ -14,12 +14,12 @@
 #include "../physical_com/freshness.h"
 
 #define HCI_TIMEOUT_MS 1000
-/* Legacy non-connectable advertising may not be faster than 100 ms. */
-#define ADV_INTERVAL 0x00A0 /* x 0.625 ms */
-/* Continuous scanning: window = interval = 10 ms. */
+// Legacy non-connectable advertising may not be faster than 100 ms.
+#define ADV_INTERVAL 0x00A0  // x 0.625 ms
+// Continuous scanning: window = interval = 10 ms.
 #define SCAN_INTERVAL 0x0010
-/* AD structure: length | 0xFF (manufacturer data) | company 0xFFFF (the
- * Bluetooth SIG's ID reserved for testing) | tag. */
+// AD structure: length | 0xFF (manufacturer data) | company 0xFFFF (the
+// Bluetooth SIG's ID reserved for testing) | tag.
 #define AD_SIZE (4 + BLE_ADV_RSSI_TAG_SIZE)
 
 struct ble_adv_rssi_device {
@@ -28,7 +28,7 @@ struct ble_adv_rssi_device {
     struct hci_filter scan_filter;
 };
 
-/* @return 0 when the controller accepted the command, else -1. */
+// @return 0 when the controller accepted the command, else -1.
 static int le_cmd(int dd, uint16_t ocf, void* param, int plen) {
     uint8_t status = 0xff;
     struct hci_request rq = {.ogf = OGF_LE_CTL,
@@ -59,14 +59,14 @@ static int stop_advertising(void* ctx) {
 
 static int advertise(void* ctx, const unsigned char* tag) {
     ble_adv_rssi_device* r = ctx;
-    /* Parameters and data change only while advertising is off; it may
-     * already be off ("command disallowed"). */
+    // Parameters and data change only while advertising is off; it may
+    // already be off ("command disallowed").
     stop_advertising(r);
     le_set_advertising_parameters_cp p;
     memset(&p, 0, sizeof(p));
     p.min_interval = htobs(ADV_INTERVAL);
     p.max_interval = htobs(ADV_INTERVAL);
-    p.advtype = 0x03; /* ADV_NONCONN_IND */
+    p.advtype = 0x03;  // ADV_NONCONN_IND
     p.chan_map = 0x07;
     le_set_advertising_data_cp d;
     memset(&d, 0, sizeof(d));
@@ -94,17 +94,17 @@ static int scan_stop(void* ctx) {
 
 static int scan_begin(void* ctx) {
     ble_adv_rssi_device* r = ctx;
-    scan_stop(r); /* may already be off */
+    scan_stop(r);  // may already be off
     le_set_scan_parameters_cp sp;
     memset(&sp, 0, sizeof(sp));
-    sp.type = 0x00; /* passive: the advertising packets are the samples */
+    sp.type = 0x00;  // passive: the advertising packets are the samples
     sp.interval = htobs(SCAN_INTERVAL);
     sp.window = htobs(SCAN_INTERVAL);
-    le_set_scan_enable_cp on = {1, 0}; /* every packet, no duplicate filter */
+    le_set_scan_enable_cp on = {1, 0};  // every packet, no duplicate filter
     if (le_cmd(r->dd, OCF_LE_SET_SCAN_PARAMETERS, &sp, sizeof(sp)) ||
         le_cmd(r->dd, OCF_LE_SET_SCAN_ENABLE, &on, sizeof(on)) ||
-        /* hci_send_req sets its own filter while it waits; take LE meta
-         * events again after it. */
+        // hci_send_req sets its own filter while it waits; take LE meta
+        // events again after it.
         setsockopt(r->dd, SOL_HCI, HCI_FILTER, &r->scan_filter,
                    sizeof(r->scan_filter))) {
         fprintf(stderr, "Bluetooth: could not start scanning.\n");
@@ -114,11 +114,11 @@ static int scan_begin(void* ctx) {
     return 0;
 }
 
-/* The first report in an LE Advertising Report event that carries `tag`.
- * @return 1 with its RSSI, else 0. */
+// The first report in an LE Advertising Report event that carries `tag`.
+// @return 1 with its RSSI, else 0.
 static int find_tag(const uint8_t* buf, int len, const unsigned char* tag,
                     int8_t* rssi) {
-    /* packet type | event code | length | subevent | report count */
+    // packet type | event code | length | subevent | report count
     if (len < 5 || buf[0] != HCI_EVENT_PKT || buf[1] != EVT_LE_META_EVENT ||
         buf[3] != EVT_LE_ADVERTISING_REPORT)
         return 0;
@@ -126,13 +126,13 @@ static int find_tag(const uint8_t* buf, int len, const unsigned char* tag,
     ad_bytes(tag, expected);
     int off = 5;
     for (unsigned k = 0; k < buf[4]; ++k) {
-        /* event type | address type | address(6) | data length | data |
-         * RSSI */
+        // event type | address type | address(6) | data length | data |
+        // RSSI
         if (off + 9 > len) return 0;
         int dlen = buf[off + 8];
         if (off + 9 + dlen + 1 > len) return 0;
         const uint8_t* data = buf + off + 9;
-        /* The tag's AD structure, anywhere in the data. */
+        // The tag's AD structure, anywhere in the data.
         for (int i = 0; i + AD_SIZE <= dlen; i += data[i] + 1) {
             if (data[i] == 0) break;
             if (!memcmp(data + i, expected, AD_SIZE)) {

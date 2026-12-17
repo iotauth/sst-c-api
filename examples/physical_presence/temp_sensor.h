@@ -12,15 +12,14 @@
 #include "../../src/c_common.h"
 #include "physical_options.h"
 
-/* Locker-side target-local environment checks read from an ESP32 (MicroPython)
- * that streams one line per second over USB serial, e.g. "TEMP=24.4 HUM=42"
- * (thermistor on GPIO34, DHT11 on GPIO4). Auth provisions each check's
- * threshold in the plan's verificationPlan but keeps it out of requiredChecks,
- * so only the endpoint with the sensor (the locker) enforces it. Fails closed.
- */
+// Locker-side target-local environment checks read from an ESP32 (MicroPython)
+// that streams one line per second over USB serial, e.g. "TEMP=24.4 HUM=42"
+// (thermistor on GPIO34, DHT11 on GPIO4). Auth provisions each check's
+// threshold in the plan's verificationPlan but keeps it out of requiredChecks,
+// so only the endpoint with the sensor (the locker) enforces it. Fails closed.
 
-/* Reads one streamed line and parses the number after `prefix` (e.g. "TEMP=" or
- * "HUM="), into *out. @return 0 on success, -1 on error (open/timeout/ERR). */
+// Reads one streamed line and parses the number after `prefix` (e.g. "TEMP=" or
+// "HUM="), into *out. @return 0 on success, -1 on error (open/timeout/ERR).
 static int read_esp_field(const char* dev, const char* prefix, double* out) {
     int fd = open(dev, O_RDONLY | O_NOCTTY);
     if (fd < 0) return -1;
@@ -33,7 +32,7 @@ static int read_esp_field(const char* dev, const char* prefix, double* out) {
     cfsetispeed(&t, B115200);
     cfsetospeed(&t, B115200);
     t.c_cc[VMIN] = 0;
-    t.c_cc[VTIME] = 10; /* 1 s inter-read timeout */
+    t.c_cc[VTIME] = 10;  // 1 s inter-read timeout
     tcsetattr(fd, TCSANOW, &t);
 
     char line[128];
@@ -67,11 +66,11 @@ static int read_esp_field(const char* dev, const char* prefix, double* out) {
     return 0;
 }
 
-/* Generic target-local check: reads check `name` from the plan's
- * verificationPlan, confirms its selected method, reads the sensor value after
- * `prefix`, and requires value >= min (from parameter `param`). If the plan
- * also carries `max_param`, it additionally requires value <= max.
- * @return 1 pass (or absent from the plan), 0 fail. */
+// Generic target-local check: reads check `name` from the plan's
+// verificationPlan, confirms its selected method, reads the sensor value after
+// `prefix`, and requires value >= min (from parameter `param`). If the plan
+// also carries `max_param`, it additionally requires value <= max.
+// @return 1 pass (or absent from the plan), 0 fail.
 static int verify_esp_local(const char* challenge, const char* dev,
                             const char* name, const char* method,
                             const char* param, const char* max_param,
@@ -85,7 +84,7 @@ static int verify_esp_local(const char* challenge, const char* dev,
     }
     int vp = plan_json_field(&j, 0, "verificationPlan");
     int ck = vp < 0 ? vp : plan_json_field(&j, vp, name);
-    if (ck == -1) return 1; /* not in the plan: the action did not require it */
+    if (ck == -1) return 1;  // not in the plan: the action did not require it
     if (ck < 0) {
         SST_print_error("%s: duplicated key in the plan.", name);
         return 0;
@@ -110,7 +109,7 @@ static int verify_esp_local(const char* challenge, const char* dev,
     }
     long max_val = 0;
     int max_field = plan_json_field(&j, params, max_param);
-    int have_max = (max_field >= 0); /* upper bound is optional */
+    int have_max = (max_field >= 0);  // upper bound is optional
     if (have_max &&
         plan_json_int(&j, max_field, min_bound, max_bound, &max_val)) {
         SST_print_error("%s: plan has invalid %s.", name, max_param);
@@ -141,8 +140,8 @@ static int verify_esp_local(const char* challenge, const char* dev,
     return pass ? 1 : 0;
 }
 
-/* TEMPERATURE_CHECK (thermistor): min_temperature_celsius <= value_c
- * [<= max_temperature_celsius, when the plan carries it]. */
+// TEMPERATURE_CHECK (thermistor): min_temperature_celsius <= value_c
+// [<= max_temperature_celsius, when the plan carries it].
 static int verify_temperature_local(const char* challenge, const char* dev) {
     return verify_esp_local(challenge, dev, "TEMPERATURE_CHECK", "THERMOMETER",
                             "min_temperature_celsius",
@@ -150,8 +149,8 @@ static int verify_temperature_local(const char* challenge, const char* dev) {
                             1000);
 }
 
-/* HUMIDITY_CHECK (DHT11): min_humidity <= value_pct
- * [<= max_humidity, when the plan carries it]. */
+// HUMIDITY_CHECK (DHT11): min_humidity <= value_pct
+// [<= max_humidity, when the plan carries it].
 static int verify_humidity_local(const char* challenge, const char* dev) {
     return verify_esp_local(challenge, dev, "HUMIDITY_CHECK", "HUMIDITY",
                             "min_humidity", "max_humidity",

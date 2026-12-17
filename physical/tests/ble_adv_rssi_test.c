@@ -1,7 +1,7 @@
-/* Portable test for the mutual BLE advertising-RSSI check: real SST secure
- * messages over a socketpair, with a simulated radio pair in which a
- * scanner hears only what the peer is currently advertising. Checks plan
- * parsing, the protocol and its timing evidence, not radio behaviour. */
+// Portable test for the mutual BLE advertising-RSSI check: real SST secure
+// messages over a socketpair, with a simulated radio pair in which a
+// scanner hears only what the peer is currently advertising. Checks plan
+// parsing, the protocol and its timing evidence, not radio behaviour.
 #include "../bluetooth_com/ble_adv_rssi.h"
 
 #include <assert.h>
@@ -14,12 +14,12 @@
 
 #include "../physical_com/freshness.h"
 
-/* What both simulated radios share: what is being advertised, by whom. */
+// What both simulated radios share: what is being advertised, by whom.
 typedef struct {
     pthread_mutex_t lock;
     int advertising;
     unsigned char tag[BLE_ADV_RSSI_TAG_SIZE];
-    int8_t rssi; /* as heard by the scanner */
+    int8_t rssi;  // as heard by the scanner
 } air;
 
 typedef struct endpoint {
@@ -27,9 +27,9 @@ typedef struct endpoint {
     ble_adv_rssi_config config;
     air* air;
     int initiator, rc;
-    int8_t heard_as;             /* RSSI the peer measures of this side */
-    int wrong_key;               /* advertises tags under another key */
-    const unsigned char* replay; /* advertises this tag instead */
+    int8_t heard_as;              // RSSI the peer measures of this side
+    int wrong_key;                // advertises tags under another key
+    const unsigned char* replay;  // advertises this tag instead
     int fail_advertise;
     uint64_t first_sample_at;
     ble_adv_rssi_result result;
@@ -40,7 +40,7 @@ static int advertise(void* ctx, const unsigned char* tag) {
     if (e->fail_advertise) return -1;
     unsigned char t[BLE_ADV_RSSI_TAG_SIZE];
     memcpy(t, e->replay ? e->replay : tag, sizeof(t));
-    if (e->wrong_key) t[0] ^= 1; /* any other key gives another tag */
+    if (e->wrong_key) t[0] ^= 1;  // any other key gives another tag
     pthread_mutex_lock(&e->air->lock);
     e->air->advertising = 1;
     memcpy(e->air->tag, t, sizeof(t));
@@ -62,7 +62,7 @@ static int scan_begin(void* ctx) {
     return 0;
 }
 
-/* One report per millisecond while the matching tag is on the air. */
+// One report per millisecond while the matching tag is on the air.
 static int scan_next(void* ctx, const unsigned char* tag, uint64_t deadline,
                      int8_t* rssi) {
     endpoint* e = ctx;
@@ -94,7 +94,7 @@ static void* run_endpoint(void* ctx) {
                            scan_begin, scan_next, scan_stop};
     e->rc = ble_adv_rssi_run(&e->session, &e->config, e->initiator, &radio,
                              &e->result);
-    /* An aborting side must not leave its peer waiting on the socket. */
+    // An aborting side must not leave its peer waiting on the socket.
     if (e->rc < 0) shutdown(e->session.sock, SHUT_RDWR);
     return NULL;
 }
@@ -103,7 +103,7 @@ static air shared_air = {.lock = PTHREAD_MUTEX_INITIALIZER};
 
 static void init(endpoint e[2]) {
     memset(e, 0, sizeof(endpoint) * 2);
-    /* A fresh air per scenario, its lock included. */
+    // A fresh air per scenario, its lock included.
     pthread_mutex_destroy(&shared_air.lock);
     memset(&shared_air, 0, sizeof(shared_air));
     pthread_mutex_init(&shared_air.lock, NULL);
@@ -163,7 +163,7 @@ static void plan_tests(void) {
         "[]"};
     for (size_t i = 0; i < sizeof(bad) / sizeof(*bad); ++i)
         assert(ble_adv_rssi_plan_config(plan_with(bad[i]), &c) == -1);
-    /* Another method, and an absent check. */
+    // Another method, and an absent check.
     assert(ble_adv_rssi_plan_config(
                "{\"requiredChecks\":[\"PROXIMITY\"],\"verificationPlan\":{"
                "\"PROXIMITY\":{\"topology\":\"MUTUAL\",\"freshness_ms\":1000,"
@@ -184,7 +184,7 @@ static void tag_tests(void) {
     unsigned char a[BLE_ADV_RSSI_TAG_SIZE], b[BLE_ADV_RSSI_TAG_SIZE];
     assert(ble_adv_rssi_tag(&k, 1, n1, a) == 0 &&
            ble_adv_rssi_tag(&k, 1, n2, b) == 0);
-    assert(memcmp(a, b, sizeof(a))); /* per nonce */
+    assert(memcmp(a, b, sizeof(a)));  // per nonce
     assert(ble_adv_rssi_tag(&k, 2, n1, b) == 0 && memcmp(a, b, sizeof(a)));
     assert(ble_adv_rssi_tag(&k, 3, n1, b) == -1);
 }
@@ -195,9 +195,9 @@ int main(void) {
     tag_tests();
     endpoint e[2];
 
-    /* Both near: both pass, each sees the other's report. */
+    // Both near: both pass, each sees the other's report.
     init(e);
-    e[0].heard_as = -40; /* the target hears the requester at -40 */
+    e[0].heard_as = -40;  // the target hears the requester at -40
     uint64_t before;
     assert(freshness_now_us(&before) == 0);
     exchange(e);
@@ -207,8 +207,8 @@ int main(void) {
     assert(e[0].result.peer_reported && e[0].result.peer_reported_pass &&
            e[0].result.peer_median_rssi_dbm == -40);
     assert(e[1].result.peer_median_rssi_dbm == -30);
-    /* Each side's samples follow its own challenge; the requester's
-     * evidence is not moved by the target's later direction. */
+    // Each side's samples follow its own challenge; the requester's
+    // evidence is not moved by the target's later direction.
     for (int i = 0; i < 2; ++i) {
         const ble_adv_rssi_result* r = &e[i].result;
         assert(before <= r->observed_not_before_us &&
@@ -218,15 +218,15 @@ int main(void) {
     assert(e[0].result.collection_completed_us <=
            e[1].result.observed_not_before_us);
 
-    /* Exactly at the threshold passes; below it fails, only for that side. */
+    // Exactly at the threshold passes; below it fails, only for that side.
     init(e);
     e[1].heard_as = -60;
     e[0].heard_as = -61;
     exchange(e);
     assert(e[0].rc == 1 && e[1].rc == 0);
 
-    /* A prover without the session key, or replaying an earlier run's tag,
-     * is never heard: a completed check with no samples. */
+    // A prover without the session key, or replaying an earlier run's tag,
+    // is never heard: a completed check with no samples.
     init(e);
     e[1].wrong_key = 1;
     exchange(e);
@@ -237,13 +237,13 @@ int main(void) {
     exchange(e);
     assert(e[0].rc == 1 && e[1].rc == 0 && e[1].result.samples == 0);
 
-    /* A radio failure aborts that side, and its peer is not left waiting. */
+    // A radio failure aborts that side, and its peer is not left waiting.
     init(e);
     e[1].fail_advertise = 1;
     exchange(e);
     assert(e[0].rc == -1 && e[1].rc == -1);
 
-    /* Invalid config is rejected before anything is sent. */
+    // Invalid config is rejected before anything is sent.
     init(e);
     e[0].config.samples = e[1].config.samples = 0;
     exchange(e);

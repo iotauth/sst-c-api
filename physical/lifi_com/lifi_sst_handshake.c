@@ -179,14 +179,14 @@ static int lifi_tx_buf(const unsigned char* buf, int len) {
 // look: a sleeping poll loop sees an edge up to its sleep late, which shaved
 // enough off short pulses to drop them (or to read a long pulse as short).
 // The alert callback is the only producer, lifi_rx_buf() the only consumer.
-#define EDGE_RING 8192 /* > the ~4100 edges in the longest (255-byte) frame */
+#define EDGE_RING 8192  // > the ~4100 edges in the longest (255-byte) frame
 static uint32_t edge_tick[EDGE_RING];
 static int edge_level[EDGE_RING];
 static unsigned edge_head, edge_tail;
 
 static void on_edge(int gpio, int level, uint32_t tick) {
     (void)gpio;
-    if (level != 0 && level != 1) return; /* PI_TIMEOUT: no watchdog set */
+    if (level != 0 && level != 1) return;  // PI_TIMEOUT: no watchdog set
     unsigned h = __atomic_load_n(&edge_head, __ATOMIC_RELAXED);
     edge_tick[h % EDGE_RING] = tick;
     edge_level[h % EDGE_RING] = level;
@@ -211,7 +211,7 @@ static int next_edge(int* level, uint32_t* tick, int forever,
             return 1;
         }
         if (!forever && (int32_t)(gpioTick() - deadline) >= 0) return 0;
-        /* Sleeping here costs latency only, never timing accuracy. */
+        // Sleeping here costs latency only, never timing accuracy.
         gpioDelay(1000);
     }
 }
@@ -231,7 +231,7 @@ static int lifi_rx_buf(unsigned char* out_buf, int out_buf_size,
     int dark = 0, result = 0;
     uint32_t fell = 0;
 
-    /* Only edges from now on: anything earlier is not part of this frame. */
+    // Only edges from now on: anything earlier is not part of this frame.
     edge_tail = __atomic_load_n(&edge_head, __ATOMIC_ACQUIRE);
     if (gpioSetAlertFunc(rx_gpio, on_edge) != 0) {
         SST_print_error("LiFi: cannot watch GPIO%d for edges.", rx_gpio);
@@ -240,7 +240,7 @@ static int lifi_rx_buf(unsigned char* out_buf, int out_buf_size,
     for (;;) {
         int level;
         uint32_t tick;
-        /* While dark, also wake up when the line counts as lost. */
+        // While dark, also wake up when the line counts as lost.
         int wait_forever = forever;
         uint32_t wake = deadline;
         if (dark &&
@@ -255,7 +255,7 @@ static int lifi_rx_buf(unsigned char* out_buf, int out_buf_size,
         }
         if (got == 0) {
             if (!dark || (!forever && (int32_t)(gpioTick() - deadline) >= 0))
-                break; /* timeout: result stays 0 */
+                break;  // timeout: result stays 0
             if (!reported_dark) {
                 SST_print_log(
                     "LiFi: sensor dark > %u us; waiting for the peer's LED "
@@ -263,7 +263,7 @@ static int lifi_rx_buf(unsigned char* out_buf, int out_buf_size,
                     LIFI_LINE_LOST_US);
                 reported_dark = 1;
             }
-            dark = 0; /* the rising edge that ends it is not a symbol */
+            dark = 0;  // the rising edge that ends it is not a symbol
             have_sync = 0;
             continue;
         }
@@ -273,7 +273,7 @@ static int lifi_rx_buf(unsigned char* out_buf, int out_buf_size,
             continue;
         }
         if (!dark) {
-            /* Light returned after a lost line (or we started mid-pulse). */
+            // Light returned after a lost line (or we started mid-pulse).
             if (reported_dark) SST_print_log("LiFi: light is back; listening.");
             reported_dark = 0;
             continue;
@@ -519,12 +519,12 @@ SST_session_ctx_t* server_secure_comm_setup_via_lifi(
     return session_ctx;
 }
 
-/* The HK adapter shares the handshake's wiring and prebuilt waves. Slow
- * controls use byte framing; rapid response bits bypass the byte encoder's
- * settle delay. No logging/allocation/crypto in a round. */
+// The HK adapter shares the handshake's wiring and prebuilt waves. Slow
+// controls use byte framing; rapid response bits bypass the byte encoder's
+// settle delay. No logging/allocation/crypto in a round.
 static int hk_send_control(void* ctx, const unsigned char* p, unsigned n) {
     (void)ctx;
-    gpioDelay(LIFI_CONTROL_LEAD_US); /* Give peer time to enter frame RX. */
+    gpioDelay(LIFI_CONTROL_LEAD_US);  // Give peer time to enter frame RX.
     return lifi_tx_buf(p, (int)n);
 }
 static int hk_recv_control(void* ctx, unsigned char* p, unsigned n) {
@@ -550,16 +550,16 @@ static int hk_recv_bit(void* ctx, unsigned char* bit, uint32_t* end) {
     }
     uint32_t pulse = gpioTick();
     while (gpioRead(rx_gpio) == 0) {
-        /* Wait out the whole dark interval, however long, so the next call
-         * starts at a fresh edge. Dark for LIFI_LINE_LOST_US means the peer's
-         * LED is off or unseen: a loss. */
+        // Wait out the whole dark interval, however long, so the next call
+        // starts at a fresh edge. Dark for LIFI_LINE_LOST_US means the peer's
+        // LED is off or unseen: a loss.
         if ((uint32_t)(gpioTick() - pulse) > LIFI_LINE_LOST_US) return -1;
     }
     *end = gpioTick();
     uint32_t width = *end - pulse;
-    /* Reject glitches, and anything longer than a sync marker (a merged
-     * symbol), rather than treating every dip as a bit. The whole pulse was
-     * consumed, so this is a glitched round, not a loss. */
+    // Reject glitches, and anything longer than a sync marker (a merged
+    // symbol), rather than treating every dip as a bit. The whole pulse was
+    // consumed, so this is a glitched round, not a loss.
     if (width < LIFI_MIN_WIDTH_US || width > LIFI_SYNC_THRESHOLD_US)
         return HK_RECV_GLITCH;
     *bit = width < LIFI_BIT_THRESHOLD_US ? 0 : 1;
