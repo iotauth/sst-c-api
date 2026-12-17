@@ -151,7 +151,6 @@ static void plan_tests(void) {
                &c) == 1);
     assert(c.min_rssi_dbm == -60 && c.samples == 20 && c.timeout_ms == 10000);
     const char* bad[] = {
-        /* the connection-RSSI parameters are no longer enough */
         "{\"min_rssi_dbm\":-60,\"samples\":20,\"interval_ms\":100}",
         "{\"min_rssi_dbm\":-60,\"samples\":0,\"timeout_ms\":10000}",
         "{\"min_rssi_dbm\":-60,\"samples\":101,\"timeout_ms\":10000}",
@@ -163,6 +162,12 @@ static void plan_tests(void) {
     for (size_t i = 0; i < sizeof(bad) / sizeof(*bad); ++i)
         assert(ble_adv_rssi_plan_config(plan_with(bad[i]), &c) == -1);
     /* Another method, and an absent check. */
+    assert(ble_adv_rssi_plan_config(
+               "{\"requiredChecks\":[\"PROXIMITY\"],\"verificationPlan\":{"
+               "\"PROXIMITY\":{\"topology\":\"MUTUAL\",\"freshness_ms\":1000,"
+               "\"selectedMethod\":{\"method\":\"WIFI_RSSI\",\"parameters\":{"
+               "\"min_rssi_dbm\":-60,\"samples\":20,\"timeout_ms\":10000}}}}}",
+               &c) == -1);
     assert(ble_adv_rssi_plan_config(
                "{\"requiredChecks\":[],\"verificationPlan\":{}}", &c) == 0);
 }

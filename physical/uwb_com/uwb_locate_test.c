@@ -188,7 +188,7 @@ static void plan_tests(void) {
         "{\"anchors\":[{\"x_cm\":0,\"y_cm\":0},{\"x_cm\":84,\"y_cm\":-89},"
         "{\"x_cm\":84,\"y_cm\":97}],\"tolerance_cm\":15,\"samples\":5,"
         "\"timeout_ms\":8000}",
-        /* tolerance 0, samples 0, timeout 0, fractional coord */
+        /* tolerance 0, samples 0, fractional coord */
         "{\"anchors\":[{\"x_cm\":0,\"y_cm\":0},{\"x_cm\":84,\"y_cm\":-89},"
         "{\"x_cm\":84,\"y_cm\":97}],\"expected\":{\"x_cm\":1,\"y_cm\":1},"
         "\"tolerance_cm\":0,\"samples\":5,\"timeout_ms\":8000}",
