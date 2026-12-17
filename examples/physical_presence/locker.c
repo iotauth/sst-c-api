@@ -81,15 +81,6 @@ int main(int argc, char* argv[]) {
     physical_options_parse(argc, argv, 0, &opts);
     const char* comm_type = opts.comm_type;
 
-    // See robot.c: the measurement Wi-Fi link is Auth-provisioned and comes up
-    // after the handshake, so it cannot also carry the handshake.
-    if (physical_requires_wifi_rssi(&opts) && !strcmp(comm_type, "wifi")) {
-        SST_print_error_exit(
-            "--require-wifi-rssi uses a separate Auth-provisioned measurement "
-            "link established after the handshake; use --comm_type tcp (not "
-            "wifi).");
-    }
-
     // Initialize SST context for Locker. This is used to talk to Auth over
     // TCP regardless of --comm_type: only the handshake/communication with
     // the robot itself is affected by that choice.
@@ -109,10 +100,7 @@ int main(int argc, char* argv[]) {
     session_key_list_t* s_key_list = init_empty_session_key_list();
     SST_session_ctx_t* session_ctx = NULL;
 
-    /* Wi-Fi is the TCP handshake over the direct link: the listener accepts
-     * on every interface, and the WIFI_RSSI check later confirms the session
-     * arrived over the Wi-Fi link. */
-    if (strcmp(comm_type, "tcp") == 0 || strcmp(comm_type, "wifi") == 0) {
+    if (strcmp(comm_type, "tcp") == 0) {
         clnt_sock = accept_tcp_connection(PORT_NUM, &serv_sock);
         if (clnt_sock == -1) {
             SST_print_error_exit("Failed accept_tcp_connection().");
@@ -178,8 +166,8 @@ int main(int argc, char* argv[]) {
 #endif
     } else {
         SST_print_error_exit(
-            "Unknown --comm_type '%s'. Expected tcp, wifi, ir, lifi, "
-            "ultrasound, or bluetooth.",
+            "Unknown --comm_type '%s'. Expected tcp, ir, lifi, ultrasound, "
+            "or bluetooth.",
             comm_type);
     }
 

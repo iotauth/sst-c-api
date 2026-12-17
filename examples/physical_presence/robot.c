@@ -140,43 +140,6 @@ static bool execute_check(const char* challenge, const char* check_id) {
     return false;
 }
 
-// Resolves the Locker's address on the direct Wi-Fi link for --comm_type wifi.
-// Mirrors c_api.c's TCP resolve_target_server_address: the WIFI handshake
-// transport method in the plan Auth sent (s_key->challenge.handshakeTransport)
-// carries the Locker's Wi-Fi-link host/port, filled from the Wi-Fi challenge
-// catalog. Falls back to --wifi-peer and the config port when the plan carries
-// no WIFI address (e.g. an older catalog with empty WIFI parameters).
-static void resolve_wifi_peer_address(const session_key_t* s_key,
-                                      const SST_ctx_t* ctx,
-                                      const char* fallback_host, char* out_host,
-                                      size_t out_host_size, int* out_port) {
-    char check_obj[512];
-    char method[64] = {0};
-    char port_str[16] = {0};
-    if (extract_json_object_value(s_key->challenge, "handshakeTransport",
-                                  check_obj, sizeof(check_obj)) == 0 &&
-        parse_json_string_value(check_obj, "method", method, sizeof(method)) ==
-            0 &&
-        strcmp(method, "WIFI") == 0 &&
-        parse_json_string_value(check_obj, "host", out_host, out_host_size) ==
-            0 &&
-        parse_json_string_value(check_obj, "port", port_str,
-                                sizeof(port_str)) == 0) {
-        *out_port = atoi(port_str);
-        SST_print_log(
-            "WIFI PEER: resolved from Auth plan (handshakeTransport WIFI) "
-            "host=%s port=%d",
-            out_host, *out_port);
-        return;
-    }
-    snprintf(out_host, out_host_size, "%s", fallback_host);
-    *out_port = ctx->config.entity_server_port_num;
-    SST_print_log(
-        "WIFI PEER: plan carries no WIFI address; using --wifi-peer fallback "
-        "host=%s port=%d",
-        out_host, *out_port);
-}
-
 // The locker to target when its ID is not scanned from its QR code (--scan-qr
 // off, Camera not granted by Auth, or the scan failed; see qr_io.h).
 static const char* const DEFAULT_LOCKER_ID = "net1.locker1";
@@ -185,18 +148,6 @@ int main(int argc, char* argv[]) {
     physical_options opts;
     physical_options_parse(argc, argv, 1, &opts);
     const char* comm_type = opts.comm_type;
-
-    // The Auth-provisioned measurement Wi-Fi link is established after the
-    // handshake, so a Wi-Fi handshake transport cannot bootstrap from it (its
-    // credentials arrive only in the plan the handshake delivers). The
-    // proximity check therefore runs TCP-first; this combination is rejected
-    // rather than run a different way.
-    if (physical_requires_wifi_rssi(&opts) && !strcmp(comm_type, "wifi")) {
-        SST_print_error_exit(
-            "--require-wifi-rssi uses a separate Auth-provisioned measurement "
-            "link established after the handshake; use --comm_type tcp (not "
-            "wifi).");
-    }
 
     // Initialize SST context with configuration file
     SST_ctx_t* ctx = init_SST(opts.config_path);
@@ -289,26 +240,6 @@ int main(int argc, char* argv[]) {
         if (session_ctx == NULL) {
             SST_print_error_exit("Failed secure_connect_to_server().");
         }
-    } else if (strcmp(comm_type, "wifi") == 0) {
-        /* The same TCP handshake, routed over the direct Wi-Fi link to the
-         * Locker's address on it, so the session runs on that link. Auth puts
-         * that address in the WIFI handshake transport plan; --wifi-peer is the
-         * fallback. */
-        char wifi_host[INET_ADDRSTRLEN] = {0};
-        int wifi_port = 0;
-        resolve_wifi_peer_address(&s_key_list->s_key[0], ctx, opts.wifi_peer,
-                                  wifi_host, sizeof(wifi_host), &wifi_port);
-        int sock;
-        if (connect_as_client(wifi_host, wifi_port, &sock, true) < 0) {
-            SST_print_error_exit("Failed to connect to %s:%d over Wi-Fi.",
-                                 wifi_host, wifi_port);
-        }
-        session_ctx =
-            secure_connect_to_server_with_socket(&s_key_list->s_key[0], sock);
-        if (session_ctx == NULL) {
-            SST_print_error_exit(
-                "Failed secure_connect_to_server_with_socket() over Wi-Fi.");
-        }
     } else if (strcmp(comm_type, "ultrasound") == 0) {
 #ifdef HAVE_GGWAVE_TRANSPORT
         session_ctx = secure_connect_to_server_via_ggwave(
@@ -370,8 +301,8 @@ int main(int argc, char* argv[]) {
 #endif
     } else {
         SST_print_error_exit(
-            "Unknown --comm_type '%s'. Expected tcp, wifi, ir, lifi, "
-            "ultrasound, or bluetooth.",
+            "Unknown --comm_type '%s'. Expected tcp, ir, lifi, ultrasound, "
+            "or bluetooth.",
             comm_type);
     }
 

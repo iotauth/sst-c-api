@@ -19,9 +19,10 @@
 /* Command line shared by robot and locker. */
 typedef struct {
     const char* config_path;
-    const char* comm_type; /* tcp, ir, lifi, ultrasound, bluetooth or wifi */
+    const char* comm_type; /* tcp, ir, lifi, ultrasound or bluetooth */
     const char* bt_peer;   /* robot: the Locker's public LE address */
-    const char* wifi_peer; /* robot: the Locker's address on the Wi-Fi link */
+    /* robot: the Locker's address on the measurement Wi-Fi link */
+    const char* wifi_peer;
     /* The measurement Wi-Fi link, used by the WIFI_RSSI proximity check and
      * independent of --comm_type. When wifi_link_script is set, the endpoint
      * brings the dongle link up itself (locker=AP, robot=station) and runs the
@@ -48,7 +49,7 @@ typedef struct {
 static void physical_options_usage(const char* program, int robot) {
     SST_print_error_exit(
         "Usage: %s <config_file_path> "
-        "[--comm_type tcp|ir|lifi|ultrasound|bluetooth|wifi] "
+        "[--comm_type tcp|ir|lifi|ultrasound|bluetooth] "
         "[--mic <alsa_device>] [--spk <alsa_device>] %s"
         "[--require-ir-hk | --require-lifi-hk | --require-ultrasound-echo "
         "| --require-ambient-audio | --require-ble-rssi | --require-wifi-rssi "
@@ -510,12 +511,10 @@ static void physical_ble_measure_cleanup(physical_options* o) {
     }
 }
 
-/* TCP, Wi-Fi (TCP over the direct link) and Bluetooth leave a real socket
- * for secure messaging afterwards; the IR, LiFi and ultrasound handshake
- * adapters do not (yet). */
+/* TCP and Bluetooth leave a real socket for secure messaging afterwards; the
+ * IR, LiFi and ultrasound handshake adapters do not (yet). */
 static int physical_options_has_socket(const physical_options* o) {
-    return !strcmp(o->comm_type, "tcp") || !strcmp(o->comm_type, "wifi") ||
-           !strcmp(o->comm_type, "bluetooth");
+    return !strcmp(o->comm_type, "tcp") || !strcmp(o->comm_type, "bluetooth");
 }
 
 /* Test stand-in for the protected action: records that it would have
