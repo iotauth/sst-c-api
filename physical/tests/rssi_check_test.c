@@ -203,8 +203,10 @@ int main(void) {
     exchange(e);
     assert(e[0].rc == 1 && e[1].rc == 1);
 
-    /* An RSSI read failure aborts that side, and its peer is not left
-     * waiting forever. */
+    /* An RSSI read failure aborts that side before it sends a report, so
+     * the peer's report exchange fails too: at once here, because the
+     * harness shuts the aborting side's socket down, and otherwise at the
+     * peer's receive timeout. */
     init(e);
     e[1].fail_after = 3;
     exchange(e);
