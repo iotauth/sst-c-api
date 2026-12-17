@@ -61,13 +61,25 @@ load_creds() {
     fi
 }
 
-down() {
-    # RUN_DIR is root-only (0700), so its pid files are listed and read as
-    # root; as the calling user the glob would match nothing.
-    sudo sh -c 'for pid in "$1"/*.pid; do
-        [ -f "$pid" ] && kill "$(cat "$pid")" 2>/dev/null
+# Stops the hostapd/wpa_supplicant of an earlier "up" and removes RUN_DIR.
+# RUN_DIR is root-only (0700), so its pid files are listed and read as root;
+# as the calling user the glob would match nothing. Each daemon gets up to
+# 5 s to exit, so a following "up" does not race its shutdown.
+stop_daemons() {
+    sudo sh -c 'for f in "$1"/*.pid; do
+        [ -f "$f" ] || continue
+        pid=$(cat "$f")
+        kill "$pid" 2>/dev/null || continue
+        for _ in $(seq 1 50); do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.1
+        done
     done; true' sh "$RUN_DIR" || true
     sudo rm -rf "$RUN_DIR"
+}
+
+down() {
+    stop_daemons
     if $IW dev "$IFACE" info > /dev/null 2>&1; then
         sudo ip addr flush dev "$IFACE"
         sudo nmcli dev set "$IFACE" managed yes 2>/dev/null || true
@@ -86,6 +98,9 @@ prepare() {
         echo "No $IFACE: is the Wi-Fi dongle plugged in?"
         exit 1
     fi
+    # The link of an earlier run stays up until its timer fires; a second
+    # hostapd or wpa_supplicant on the same interface would fail.
+    stop_daemons
     sudo systemctl stop "$REVERT_UNIT.timer" 2>/dev/null || true
     sudo systemctl reset-failed "$REVERT_UNIT.service" "$REVERT_UNIT.timer" 2>/dev/null || true
     sudo systemd-run --quiet --unit="$REVERT_UNIT" --on-active="${MINUTES}m" \
