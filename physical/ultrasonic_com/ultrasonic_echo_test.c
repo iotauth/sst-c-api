@@ -312,8 +312,8 @@ int main(void) {
     assert_pass(&e[1], 2);
     finish(e);
 
-    /* No answer within the timeout: bounded failure, second direction still
-     * runs (and the late arrival doesn't leak into it). */
+    /* No answer within the timeout: bounded failure, and the second
+     * direction still runs and passes. */
     init(e);
     e[1].delay_ms = 700;
     uint64_t t0 = ultrasonic_echo_now_us();
