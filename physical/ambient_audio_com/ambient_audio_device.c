@@ -23,8 +23,7 @@ struct ambient_audio_device {
 ambient_audio_device* ambient_audio_device_open(const char* mic_device) {
     ambient_audio_device* d = calloc(1, sizeof(*d));
     if (!d) return NULL;
-    snprintf(d->mic, sizeof(d->mic), "%s",
-             mic_device ? mic_device : "plughw:3,0");
+    snprintf(d->mic, sizeof(d->mic), "%s", mic_device ? mic_device : "default");
     const char* cmd = getenv("AMBIENT_AUDIO_CMD");
     snprintf(d->cmd, sizeof(d->cmd), "%s",
              cmd && *cmd ? cmd : "python3 -m ambient_audio");
