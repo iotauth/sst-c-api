@@ -66,6 +66,9 @@ static int build_38khz_burst_wave(int gpio, int burst_us) {
 }
 
 static int ir_init(void) {
+    // pigpio otherwise also serves its /dev/pigpio pipe and TCP port 8888
+    // command interfaces, letting other processes and hosts drive the GPIOs.
+    gpioCfgInterfaces(PI_DISABLE_FIFO_IF | PI_DISABLE_SOCK_IF);
     if (gpioInitialise() < 0) {
         SST_print_error("gpioInitialise() failed. Try running with sudo.");
         return -1;
