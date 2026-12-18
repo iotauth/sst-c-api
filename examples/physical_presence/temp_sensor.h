@@ -110,8 +110,9 @@ static int verify_esp_local(const char* challenge, const char* dev,
     long max_val = 0;
     int max_field = plan_json_field(&j, params, max_param);
     int have_max = (max_field >= 0);  // upper bound is optional
-    if (have_max &&
-        plan_json_int(&j, max_field, min_bound, max_bound, &max_val)) {
+    // -2: the key is duplicated, which is malformed, not absent.
+    if (max_field < -1 || (have_max && plan_json_int(&j, max_field, min_bound,
+                                                     max_bound, &max_val))) {
         SST_print_error("%s: plan has invalid %s.", name, max_param);
         return 0;
     }
