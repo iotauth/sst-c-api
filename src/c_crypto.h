@@ -140,7 +140,8 @@ int decrypt_AES(const unsigned char* encrypted, unsigned int encrypted_length,
 // symmetric_encrypt_authenticate_without_malloc() function to not dynamically
 // assign memory.
 // @param buf_length length of buf
-// @param iv_size size of iv(initialize vector)
+// @param iv_size size of iv(initialize vector) for CBC and CTR. AES-128-GCM
+// always uses a 12-byte IV (AES_128_GCM_IV_SIZE).
 // @param mac_key_size size of mac key
 // @param enc_mode AES encryption mode.
 // @param hmac_mode Boolean to use or not use HMAC
@@ -157,7 +158,8 @@ unsigned int get_expected_encrypted_total_length(unsigned int buf_length,
 // symmetric_decrypt_authenticate_without_malloc() function to not dynamically
 // assign memory.
 // @param buf_length length of buf
-// @param iv_size size of iv(initialize vector)
+// @param iv_size size of iv(initialize vector) for CBC and CTR. AES-128-GCM
+// always uses a 12-byte IV (AES_128_GCM_IV_SIZE).
 // @param mac_key_size size of mac key
 // @param enc_mode AES encryption mode.
 // @param hmac_mode Boolean to use or not use HMAC
@@ -180,7 +182,8 @@ unsigned int get_expected_decrypted_maximum_length(
 // @param mac_key_size size of mac key
 // @param cipher_key cipher key of session key to be used in encryption
 // @param cipher_key_size size of cipher key
-// @param iv_size size of iv(initialize vector)
+// @param iv_size size of iv(initialize vector) for CBC and CTR. AES-128-GCM
+// always uses a 12-byte IV (AES_128_GCM_IV_SIZE).
 // @param enc_mode AES encryption mode.
 // @param hmac_mode Boolean to use or not use HMAC
 // @param ret The double pointer of the result of the encrypted buffer
@@ -206,7 +209,8 @@ int symmetric_encrypt_authenticate(
 // @param mac_key_size size of mac key
 // @param cipher_key cipher key of session key to be used in decryption
 // @param cipher_key_size size of cipher key
-// @param iv_size size of iv(initialize vector)
+// @param iv_size size of iv(initialize vector) for CBC and CTR. AES-128-GCM
+// always uses a 12-byte IV (AES_128_GCM_IV_SIZE).
 // @param enc_mode AES encryption mode.
 // @param hmac_mode Boolean to use or not use HMAC
 // @param ret The double pointer of the result of the encrypted buffer
@@ -229,7 +233,8 @@ int symmetric_decrypt_authenticate(
 // @param mac_key_size size of mac key
 // @param cipher_key cipher key of session key to be used in encryption
 // @param cipher_key_size size of cipher key
-// @param iv_size size of iv(initialize vector)
+// @param iv_size size of iv(initialize vector) for CBC and CTR. AES-128-GCM
+// always uses a 12-byte IV (AES_128_GCM_IV_SIZE).
 // @param enc_mode AES encryption mode.
 // @param hmac_mode Boolean to use or not use HMAC
 // @param ret The pointer of the result of the encrypted buffer
@@ -252,7 +257,8 @@ int symmetric_encrypt_authenticate_without_malloc(
 // @param mac_key_size size of mac key
 // @param cipher_key cipher key of session key to be used in decryption
 // @param cipher_key_size size of cipher key
-// @param iv_size size of iv(initialize vector)
+// @param iv_size size of iv(initialize vector) for CBC and CTR. AES-128-GCM
+// always uses a 12-byte IV (AES_128_GCM_IV_SIZE).
 // @param enc_mode AES encryption mode.
 // @param hmac_mode Boolean to use or not use HMAC
 // @param ret The pointer of the result of the encrypted buffer
