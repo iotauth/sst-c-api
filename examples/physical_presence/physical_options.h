@@ -203,9 +203,9 @@ static int physical_plan_needs_wifi_link(const char* plan) {
     return rssi_plan_config(plan, "WIFI_RSSI", &c) == 1;
 }
 
-// The measurement Wi-Fi link settings Auth provisions for WIFI_RSSI, carried in
-// the plan separately from the handshakeTransport (PROXIMITY -> WIFI_RSSI
-// parameters: peer_host, peer_port, ssid, password).
+// The measurement Wi-Fi link settings for WIFI_RSSI: the peer address and port
+// from the command line, and the ssid/password Auth provisions in the plan
+// (PROXIMITY -> WIFI_RSSI parameters), separately from the handshakeTransport.
 typedef struct {
     char host[INET_ADDRSTRLEN];
     int port;
@@ -213,19 +213,15 @@ typedef struct {
     char password[80];
 } wifi_measure_cfg;
 
-// Parses the plan's WIFI_RSSI measurement settings. host/port fall back to the
-// given defaults; ssid/password are Auth-provisioned per execution and have no
+// Fills the WIFI_RSSI measurement settings: host/port from the given values,
+// ssid/password from the plan, where Auth provisions them per execution with no
 // fallback. @return 0 when ssid and password are both present, else -1 (the
 // caller must fail rather than run with stale or default credentials).
-static int physical_wifi_measure_parse(const char* challenge,
-                                       const char* fallback_host,
-                                       int fallback_port,
-                                       wifi_measure_cfg* out) {
-    char port_str[16] = {0};
+static int physical_wifi_measure_parse(const char* challenge, const char* host,
+                                       int port, wifi_measure_cfg* out) {
     memset(out, 0, sizeof(*out));
-    snprintf(out->host, sizeof(out->host), "%s",
-             fallback_host ? fallback_host : "");
-    out->port = fallback_port;
+    snprintf(out->host, sizeof(out->host), "%s", host ? host : "");
+    out->port = port;
     // WIFI_RSSI is a PROXIMITY/MUTUAL method; its Auth-provisioned
     // ssid/password live in the selected method's parameters in the
     // verification plan.
@@ -235,11 +231,6 @@ static int physical_wifi_measure_parse(const char* challenge,
                    &params) != 1 ||
         params < 0)
         return -1;
-    int host = plan_json_field(&j, params, "peer_host");
-    if (host >= 0) plan_json_name(&j, host, out->host, sizeof(out->host));
-    int port = plan_json_field(&j, params, "peer_port");
-    if (port >= 0 && plan_json_name(&j, port, port_str, sizeof(port_str)) == 0)
-        out->port = atoi(port_str);
     if (plan_json_name(&j, plan_json_field(&j, params, "ssid"), out->ssid,
                        sizeof(out->ssid)) != 0 ||
         plan_json_name(&j, plan_json_field(&j, params, "password"),
