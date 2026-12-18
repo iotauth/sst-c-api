@@ -78,7 +78,9 @@ int uwb_locate_plan_config(const char* plan, uwb_locate_config* c) {
 
 int uwb_locate_session_params(const session_key_t* key, unsigned anchor_index,
                               uwb_range_session* out) {
-    if (!key || !out || anchor_index >= UWB_LOCATE_MAX_ANCHORS) return -1;
+    if (!key || !out || key->mac_key_size != MAC_KEY_SIZE ||
+        anchor_index >= UWB_LOCATE_MAX_ANCHORS)
+        return -1;
     static const char kLabel[] = "IoTAuth UWB locate session v1";
     unsigned char input[sizeof(kLabel)], digest[32];
     memcpy(input, kLabel, sizeof(kLabel) - 1);

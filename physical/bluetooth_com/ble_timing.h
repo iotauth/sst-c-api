@@ -58,8 +58,8 @@ typedef struct {
 // initiator = handshake client (verifies first). @return 1 pass (enforce:
 // every round valid and timely; measure: every round valid), 0
 // completed-without-passing (enforce: a valid response exceeded the deadline),
-// -1 abort (mismatch, auth failure, I/O, receive timeout, or bad
-// configuration).
+// -1 abort (mismatch, auth failure, I/O, receive timeout, bad configuration,
+// or a key without a 32-byte MAC key).
 int ble_timing_run(int sock, const session_key_t* key, int initiator,
                    const ble_timing_config* config, ble_timing_result* result);
 

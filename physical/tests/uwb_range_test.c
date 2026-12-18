@@ -185,6 +185,10 @@ static void params_tests(void) {
     assert(!uwb_range_session_params(&other, 1, &b) &&
            memcmp(&a, &b, sizeof(a)));
     assert(uwb_range_session_params(k, 3, &b) == -1);
+    // A session key without a MAC key (cryptoSpec mac NONE) is refused.
+    other = *k;
+    other.mac_key_size = 0;
+    assert(uwb_range_session_params(&other, 1, &b) == -1);
     for (int i = 0; i < 2; ++i) close(e[i].session.sock);
 }
 

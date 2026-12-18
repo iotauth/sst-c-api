@@ -64,7 +64,7 @@ typedef struct {
 // @return 1 pass (enforce: every round valid and timely; measure: every round
 // valid), 0 completed-without-passing (enforce: a valid response exceeded the
 // deadline), -1 abort (response mismatch, authentication failure, I/O error,
-// receive timeout, or bad configuration).
+// receive timeout, bad configuration, or a key without a 32-byte MAC key).
 int wifi_timing_run(int sock, const session_key_t* key, int initiator,
                     const wifi_timing_config* config,
                     wifi_timing_result* result);

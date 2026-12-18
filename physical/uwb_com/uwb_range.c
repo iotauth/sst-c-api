@@ -42,7 +42,7 @@ int uwb_range_plan_config(const char* plan, uwb_range_config* c) {
 
 int uwb_range_session_params(const session_key_t* key, unsigned direction,
                              uwb_range_session* out) {
-    if (!key || !out ||
+    if (!key || !out || key->mac_key_size != MAC_KEY_SIZE ||
         (direction != UWB_RANGE_DIR_REQUESTER_MEASURES &&
          direction != UWB_RANGE_DIR_TARGET_MEASURES))
         return -1;

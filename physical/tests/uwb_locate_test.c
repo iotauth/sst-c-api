@@ -261,6 +261,16 @@ int main(void) {
                plan_with("ANCHORED", "UWB_POSITION", GOOD_PARAMS), &c) == 1);
     endpoint e[2];
 
+    // A session key without a MAC key (cryptoSpec mac NONE) is refused.
+    {
+        session_key_t k = {0};
+        uwb_range_session p;
+        k.mac_key_size = MAC_KEY_SIZE;
+        assert(uwb_locate_session_params(&k, 0, &p) == 0);
+        k.mac_key_size = 0;
+        assert(uwb_locate_session_params(&k, 0, &p) == -1);
+    }
+
     // Tag at the expected point: within tolerance, both sides succeed.
     init(e, &c);
     set_distances(&c, 107, 41);
