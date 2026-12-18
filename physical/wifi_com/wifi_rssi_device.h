@@ -7,7 +7,7 @@
 // The radio side of the WIFI_RSSI PROXIMITY check: a direct Wi-Fi link on
 // a USB dongle (wifi_link.sh), whose one peer -- the station on the AP, or
 // the AP on the station -- is the authenticated SST peer. Depends on nothing
-// but libc (portable unit test: tests/wifi_rssi_test.c).
+// but libc (portable unit test: tests/wifi_rssi_device_test.c).
 
 // What the driver last recorded about the one peer on the link.
 typedef struct {
