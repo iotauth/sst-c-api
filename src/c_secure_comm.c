@@ -186,15 +186,18 @@ static void parse_distribution_key(distribution_key_t* parsed_distribution_key,
 
 // Sets the session key's encryption mode and MAC from Auth's cryptoSpec. The
 // key always follows Auth: "cipher" names the mode (CBC when absent), and
-// "mac" is "SHA256" or "NONE" for no MAC (SHA256 when absent).
+// "mac" is "SHA256" or "NONE" for no MAC (SHA256 when absent). Also copies the
+// physical presence challenge (verification plan), if any.
 // @param crypto_spec The cryptoSpec JSON string to parse.
 // @param s_key The target session key to set the modes.
 // @return 0 on success, -1 if the cryptoSpec names an unsupported cipher or
-// MAC, or its cipher or MAC is not a valid string.
+// MAC, its cipher or MAC is not a valid string, or it carries a challenge that
+// is malformed or does not fit in s_key->challenge.
 static int update_enc_mode_and_hmac_mode_to_session_key(
     unsigned char* crypto_spec, session_key_t* s_key) {
     s_key->enc_mode = AES_128_CBC;
     s_key->hmac_mode = USE_HMAC;
+    s_key->challenge[0] = '\0';
     if (crypto_spec == NULL) {
         return 0;
     }
@@ -233,6 +236,15 @@ static int update_enc_mode_and_hmac_mode_to_session_key(
                             mac_val);
             return -1;
         }
+    }
+    // A challenge that is present but unreadable must not be dropped: an
+    // empty challenge means "no required checks" to the action gate.
+    if (parse_json_string_value((const char*)crypto_spec, "challenge",
+                                s_key->challenge,
+                                sizeof(s_key->challenge)) < 0) {
+        SST_print_error(
+            "Malformed or oversized verification plan in cryptoSpec.");
+        return -1;
     }
     return 0;
 }
@@ -722,13 +734,30 @@ static int receive_session_keys(SST_ctx_t* ctx,
     bool hello_received = false;
     for (;;) {
         unsigned char received[MAX_AUTH_COMM_LENGTH];
-        int received_length =
-            sst_auth_read(connection, received, sizeof(received));
-        if (received_length < 2) return -1;
-        unsigned char message_type;
+        unsigned char message_type = 0;
         unsigned int length = 0;
-        unsigned char* data = parse_received_message(received, received_length,
-                                                     &message_type, &length);
+        unsigned char* data;
+        if (connection->use_tcp) {
+            // Read the full message (looping until the declared payload
+            // length is received), instead of a single read(), since Auth's
+            // response can arrive split across multiple TCP segments once it
+            // carries a physical presence verification plan.
+            int payload_length = read_header_return_data_buf_pointer(
+                connection->sock, &message_type, received, sizeof(received));
+            if (payload_length < 0) return -1;
+            data = received;
+            length = (unsigned int)payload_length;
+        } else {
+            int received_length =
+                sst_auth_read(connection, received, sizeof(received));
+            if (received_length < 2) return -1;
+            data = parse_received_message(received, received_length,
+                                          &message_type, &length);
+            if (length > (unsigned int)(received + received_length - data)) {
+                SST_print_error("Truncated Auth message.");
+                return -1;
+            }
+        }
         if (message_type == AUTH_ALERT) {
             if (length >= 1)
                 report_auth_alert(data[0]);
@@ -736,8 +765,7 @@ static int receive_session_keys(SST_ctx_t* ctx,
                 SST_print_error("Received empty Auth alert.");
             return -1;
         }
-        if (length == 0 ||
-            length > (unsigned int)(received + received_length - data)) {
+        if (length == 0) {
             SST_print_error("Truncated Auth message.");
             return -1;
         }
