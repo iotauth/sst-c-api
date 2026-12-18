@@ -33,12 +33,12 @@ See [Checking an installation](#checking-an-installation).
 | `wifi_com/` | `PROXIMITY` → `WIFI_RSSI` | RSSI over a dedicated Wi-Fi link that the endpoints bring up with Auth-provisioned credentials, plus optional response timing | second Wi-Fi interface (USB dongle) on each side |
 | `uwb_com/` | `PROXIMITY` → `UWB`, `POSITION_IN_REGION` → `UWB_POSITION` | UWB two-way ranging (median distance), and trilateration against fixed anchors | Qorvo DWM3001CDK boards over USB serial |
 
-The example also runs checks whose code lives in `examples/physical_presence`. `check_install.sh` covers them too:
+The example also runs these checks. `check_install.sh` covers them too:
 
 | Check → method | Where | Hardware |
 |---|---|---|
 | `PROXIMITY` → `QR` | robot scans the locker's QR code (`qr_stream_scan.py`); locker shows it (`qr_io.h`) | Pi camera (robot), display on the framebuffer (locker) |
-| `HUMAN_PRESENCE` → `CAMERA_PERSON` | `examples/physical_presence/human_presence` (OpenCV MobileNet-SSD) | Pi camera (robot) |
+| `HUMAN_PRESENCE` → `CAMERA_PERSON` | `physical/camera_com/human_presence` (OpenCV MobileNet-SSD) | Pi camera (robot) |
 | `TEMPERATURE_CHECK` → `THERMOMETER`, `HUMIDITY_CHECK` → `HUMIDITY` | `temp_sensor.h` reads an ESP32 that streams `TEMP=<c> HUM=<%>` | ESP32 over USB serial (locker) |
 
 `DUMMY` needs no hardware. It is never accepted as evidence.
@@ -138,7 +138,7 @@ The locker shows its code with `--show-qr` and the robot scans with `--scan-qr`.
 sudo apt-get install -y python3-opencv rpicam-apps
 ```
 
-Then download the MobileNet-SSD files into `examples/physical_presence/human_presence/models/`. The commands are in [`examples/physical_presence/human_presence/README.md`](../examples/physical_presence/human_presence/README.md). The robot runs `python3 -m human_presence`, so `examples/physical_presence` must be on `PYTHONPATH`. Set `HUMAN_PRESENCE_CMD` to run it another way.
+Then download the MobileNet-SSD files into `physical/camera_com/human_presence/models/`. The commands are in [`camera_com/human_presence/README.md`](camera_com/human_presence/README.md). The robot runs `python3 -m human_presence`, so `physical/camera_com` must be on `PYTHONPATH`. Set `HUMAN_PRESENCE_CMD` to run it another way.
 
 ### Temperature and humidity: ESP32 over serial
 
