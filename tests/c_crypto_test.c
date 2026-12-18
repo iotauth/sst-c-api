@@ -111,6 +111,11 @@ void symmetric_encrypt_decrypt_authenticate_common(char enc_mode,
         printf("Cipher Length: %d, Cipher Text: ", encrypted_length);
         print_buf_log(encrypted, encrypted_length);
         assert(s == 0);
+        // AES-128-GCM has a 12-byte IV field and a 12-byte tag.
+        assert(enc_mode != AES_128_GCM ||
+               encrypted_length ==
+                   AES_128_GCM_IV_SIZE + strlen(plaintext) + AES_GCM_TAG_SIZE +
+                       (hmac_mode == USE_HMAC ? MAC_KEY_SHA256_SIZE : 0));
         s = symmetric_decrypt_authenticate(
             encrypted, encrypted_length, mac_key, MAC_KEY_SHA256_SIZE,
             cipher_key, AES_128_KEY_SIZE_IN_BYTES, AES_128_CBC_IV_SIZE,
@@ -139,6 +144,11 @@ void symmetric_encrypt_decrypt_authenticate_common(char enc_mode,
         printf("Cipher Length: %d, Cipher Text: ", encrypted_length);
         print_buf_log(encrypted, encrypted_length);
         assert(s == 0);
+        // AES-128-GCM has a 12-byte IV field and a 12-byte tag.
+        assert(enc_mode != AES_128_GCM ||
+               encrypted_length ==
+                   AES_128_GCM_IV_SIZE + strlen(plaintext) + AES_GCM_TAG_SIZE +
+                       (hmac_mode == USE_HMAC ? MAC_KEY_SHA256_SIZE : 0));
         unsigned int estimate_decrypted_length =
             get_expected_decrypted_maximum_length(
                 encrypted_length, AES_128_IV_SIZE, MAC_KEY_SHA256_SIZE,
