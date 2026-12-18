@@ -5,7 +5,7 @@ Auth can attach a *verification plan* to a session key. The plan names the physi
 The core library (`../src`) does not depend on this directory. It is built only when asked for:
 
 ```bash
-cmake -S . -B build -DSST_BUILD_PHYSICAL=ON   # from entity/c
+cmake -S . -B build -DSST_BUILD_PHYSICAL=ON   # from the sst-c-api root
 cmake --build build && (cd build && ctest)
 ```
 
@@ -48,6 +48,8 @@ The example ([`examples/physical_presence`](../examples/physical_presence/README
 
 For each check, Auth selects the first method in its catalog (`examples/physical_context_challenges/challenges.json` in the iotauth repository) whose sensors and actuators both endpoints have: those their graph entries register, narrowed for the requester by any `resources` its request names. Catalog order is the priority. To run a particular method, move it ahead of the others, or leave the capabilities that earlier methods need out of the graph. The reference catalog has no `QR` entry; add one under `PROXIMITY` to use it.
 
+Auth stores the plan with the session key, so the target, which fetches the key by its ID, gets the same plan as the requester. A changed catalog applies only after the Auth database is regenerated and new session keys are requested; keys already issued keep their plans.
+
 ## Installing dependencies
 
 The commands are for Raspberry Pi OS / Debian. Everything except the core build is Linux only. After installing a dependency, rebuild the example: CMake decides at configure time which adapters to compile.
@@ -78,7 +80,7 @@ cd pigpio && make && sudo make install
 
 ```bash
 sudo apt-get install -y libasound2-dev alsa-utils g++
-git clone https://github.com/ggerganov/ggwave.git physical/ultrasonic_com/ggwave   # from entity/c
+git clone https://github.com/ggerganov/ggwave.git physical/ultrasonic_com/ggwave   # from the sst-c-api root
 ```
 
 - ggwave is built from that source tree. It is not installed system-wide.
@@ -185,14 +187,4 @@ The check covers one machine. A full method run needs both endpoints and Auth. `
 
 ## Unit tests
 
-They run with `ctest` when `SST_BUILD_PHYSICAL=ON`, and need no hardware. The protocol tests run both roles over socketpairs with simulated links; `freshness_test` and `wifi_rssi_device_test` call the code directly, with injected times or a simulated radio.
-
-| Test | Covers |
-|---|---|
-| `tests/freshness_test.c` | action gate: required checks, evidence age, `DUMMY`, start-once |
-| `tests/hk_test.c` | HK exchange for IR and LiFi: glitched and lost symbols, wrong or expired keys, corrupted control messages, register domain separation |
-| `tests/rssi_check_test.c` | mutual RSSI check and the `timing` plan settings |
-| `tests/wifi_rssi_device_test.c` | parsing `iw station dump`, and the fresh sampler (only RSSI from a newly received frame) |
-| `tests/ultrasonic_echo_test.c` | keyed ultrasound echo |
-| `tests/ble_adv_rssi_test.c` | BLE RSSI check |
-| `tests/uwb_range_test.c`, `tests/uwb_locate_test.c` | UWB ranging and trilateration |
+They run with `ctest` when `SST_BUILD_PHYSICAL=ON`, and need no hardware. [`tests/README.md`](tests/README.md) lists what each test covers.

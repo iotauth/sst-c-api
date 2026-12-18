@@ -5,7 +5,7 @@ Two programs that use Auth's verification plans and the `sst-physical` library (
 - **`robot`** is the requester. It asks Auth for keys for two actions and runs the checks each plan names.
 - **`locker`** is the target. It opens only for a key issued for `RETRIEVE_ITEM`, and only after its own checks pass.
 
-The policies, graph and method catalog are in the main iotauth repository: `examples/configs/physical_presence.graph`, `examples/policies/physical_presence.json` and `examples/physical_context_challenges/challenges.json`.
+The policies, graph and method catalog are in the iotauth repository (`$SST_ROOT`): `examples/configs/physical_presence.graph`, `examples/policies/physical_presence.json` and `examples/physical_context_challenges/challenges.json`.
 
 ## What happens
 
@@ -19,7 +19,7 @@ Each side refuses its action without fresh, passing evidence for every check in 
 
 ## Build
 
-```sh
+```bash
 cd "$SST_ROOT/entity/c/examples/physical_presence"
 cmake -S . -B build
 cmake --build build
@@ -31,7 +31,7 @@ This turns on `SST_BUILD_PHYSICAL` itself. CMake compiles each device adapter on
 
 Follow the [shared Auth setup](../README.md#shared-auth-setup), but generate the credentials and Auth database with the physical presence files:
 
-```sh
+```bash
 cd "$SST_ROOT/examples"
 ./generateAll.sh -g configs/physical_presence.graph -po policies/physical_presence.json \
     -ch physical_context_challenges/challenges.json -p asdf
@@ -39,12 +39,12 @@ cd "$SST_ROOT/examples"
 
 Start Auth101, then, from `build/`:
 
-```sh
+```bash
 ./locker ../locker.config --comm_type tcp
 ./robot ../robot.config            # in another terminal
 ```
 
-On one machine without the hardware, `examples/test_physical_presence.sh` in the main repository runs Auth, the locker and the robot together, with a stub person detector.
+On one machine without the hardware, `$SST_ROOT/examples/test_physical_presence.sh` runs Auth, the locker and the robot together, with a stub person detector.
 
 ## Options
 

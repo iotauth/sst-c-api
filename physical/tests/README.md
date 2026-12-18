@@ -5,7 +5,7 @@
 Build with `SST_BUILD_PHYSICAL=ON` and run `ctest`:
 
 ```bash
-cmake -S . -B build -DSST_BUILD_PHYSICAL=ON   # from entity/c
+cmake -S . -B build -DSST_BUILD_PHYSICAL=ON   # from the sst-c-api root
 cmake --build build && (cd build && ctest)
 ```
 

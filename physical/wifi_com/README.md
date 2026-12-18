@@ -1,6 +1,6 @@
-# Wi-Fi: RSSI check and response timing (`PROXIMITY` → `WIFI_RSSI`)
+# Wi-Fi: RSSI check and response timing
 
-The two endpoints bring up a direct Wi-Fi link between them on a second Wi-Fi interface (a USB dongle): the locker is the access point and the robot is the station. Auth puts a fresh SSID and passphrase for this link in each plan. The link is used only for measuring; it does not carry the SST session.
+For **`PROXIMITY` → `WIFI_RSSI`**, the two endpoints bring up a direct Wi-Fi link between them on a second Wi-Fi interface (a USB dongle): the locker is the access point and the robot is the station. Auth puts a fresh SSID and passphrase for this link in each plan. The link is used only for measuring; it does not carry the SST session.
 
 ## RSSI check
 

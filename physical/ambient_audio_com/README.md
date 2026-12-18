@@ -1,6 +1,6 @@
-# Ambient audio (`SHARED_ACOUSTIC_ENVIRONMENT` → `AMBIENT_AUDIO`)
+# Ambient audio: shared acoustic environment
 
-A passive check, inspired by Sound-Proof, that both endpoints hear the same surroundings:
+**`SHARED_ACOUSTIC_ENVIRONMENT` → `AMBIENT_AUDIO`** is a passive check, inspired by Sound-Proof, that both endpoints hear the same surroundings:
 1. Both endpoints record the same agreed time window.
 2. They exchange the recordings over the authenticated SST session.
 3. Each side compares its own recording with the peer's, with the Python `ambient_audio` tool in this directory.
@@ -32,4 +32,9 @@ Plan parameters (reference catalog):
 
 ## Tests
 
-The Python tool's tests: `cd physical/ambient_audio_com && python3 -m unittest ambient_audio.tests.test_similarity`. CI runs them in the Unit Test job.
+The Python tool's tests, which CI runs in the Unit Test job:
+
+```bash
+cd physical/ambient_audio_com   # from the sst-c-api root
+python3 -m unittest ambient_audio.tests.test_similarity
+```
