@@ -214,7 +214,7 @@ static int physical_ble_measure_setup_robot(physical_options* o,
 // reports whether it passed.
 //
 // Supported method: "CAMERA_PERSON" (one camera frame through
-// entity/python/human_presence). It records no action-gate evidence: a
+// physical/python/human_presence). It records no action-gate evidence: a
 // requester-local check is enforced here, by its return value, not by the
 // gate, so it must not also be listed in the plan's requiredChecks. Any other
 // selected method fails closed, DUMMY included (no sensor, never evidence).
@@ -254,7 +254,7 @@ static bool execute_check(const char* challenge, const char* check_id) {
     SST_print_log("%s: selected verification method: %s", check_id, method);
 
     // Requester-local camera person check: capture one frame and run the
-    // OpenCV person detector (entity/python/human_presence). Fail-closed: a
+    // OpenCV person detector (physical/python/human_presence). Fail-closed: a
     // detected person, or any detector/camera error, denies the action.
     if (strcmp(method, "CAMERA_PERSON") == 0) {
         // min_confidence (string or number in (0, 1], as Auth validates it;

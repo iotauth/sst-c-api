@@ -7,7 +7,8 @@
 // `arecord` and runs the Python ambient_audio compare tool. `mic_device` is an
 // ALSA capture device (e.g. plughw:1,0), or NULL for ALSA's "default". The
 // compare command prefix comes from $AMBIENT_AUDIO_CMD (default
-// "python3 -m ambient_audio"); set PYTHONPATH so it resolves to entity/python.
+// "python3 -m ambient_audio"); set PYTHONPATH so it resolves to
+// physical/python.
 typedef struct ambient_audio_device ambient_audio_device;
 
 ambient_audio_device* ambient_audio_device_open(const char* mic_device);

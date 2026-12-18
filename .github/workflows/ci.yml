@@ -75,6 +75,13 @@ jobs:
         "$RUNNER_TEMP/sst-plot-tests/bin/pip" install pandas matplotlib
         MPLBACKEND=Agg "$RUNNER_TEMP/sst-plot-tests/bin/python" -m unittest discover -s examples/SST_Testbed/plot_generators -v
 
+    - name: Run ambient_audio unit tests
+      working-directory: physical/python
+      run: |
+        python3 -m venv "$RUNNER_TEMP/ambient-audio-tests"
+        "$RUNNER_TEMP/ambient-audio-tests/bin/pip" install --only-binary :all: -r ambient_audio/requirements.txt
+        "$RUNNER_TEMP/ambient-audio-tests/bin/python" -m unittest ambient_audio.tests.test_similarity -v
+
   Integration-test:
     name: Integration-test
     runs-on: ubuntu-latest

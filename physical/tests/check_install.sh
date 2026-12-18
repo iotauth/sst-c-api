@@ -22,7 +22,7 @@
 #   UWB_DEV=<auto>                    UWB board serial port
 #   TEMP_DEV=/dev/ttyUSB0             ESP32 thermometer serial port
 #   BUILD_DIR=physical/tests/build    where the check builds
-#   ENTITY_PYTHON=<iotauth>/entity/python
+#   PHYSICAL_PYTHON=physical/python   where ambient_audio and human_presence live
 #
 # Exit status is 1 if any check failed. Missing hardware is a WARN, not a FAIL.
 
@@ -32,8 +32,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 BUILD=${BUILD_DIR:-$HERE/build}
 EXAMPLE=$ROOT/examples/physical_presence
-ENTITY_PYTHON=${ENTITY_PYTHON:-$ROOT/../python}
-[ -d "$ENTITY_PYTHON" ] && ENTITY_PYTHON=$(cd "$ENTITY_PYTHON" && pwd)
+PHYSICAL_PYTHON=${PHYSICAL_PYTHON:-$ROOT/physical/python}
+[ -d "$PHYSICAL_PYTHON" ] && PHYSICAL_PYTHON=$(cd "$PHYSICAL_PYTHON" && pwd)
 MIC=${MIC:-plughw:1,0}
 SPK=${SPK:-plughw:2,0}
 LIFI_TX_GPIO=${LIFI_TX_GPIO:-23}
@@ -105,7 +105,7 @@ build_check() { # build_check <configure message> <what> <install hint>
     fi
 }
 python_check() { # python_check <module> <install hint>
-    if PYTHONPATH="$ENTITY_PYTHON" python3 -c "import $1" 2>/dev/null; then
+    if PYTHONPATH="$PHYSICAL_PYTHON" python3 -c "import $1" 2>/dev/null; then
         pass "python3 module $1"
     else
         need "python3 cannot import $1" "$2"
@@ -238,13 +238,13 @@ check_ambient_audio() {
     linux_only || return
     build_check "Building AMBIENT_AUDIO support" "ambient-audio device layer" "(Linux only)"
     cmd_check arecord "sudo apt-get install -y alsa-utils"
-    if [ ! -d "$ENTITY_PYTHON/ambient_audio" ]; then
-        fail "ambient_audio tool not found at $ENTITY_PYTHON (set ENTITY_PYTHON)"
+    if [ ! -d "$PHYSICAL_PYTHON/ambient_audio" ]; then
+        fail "ambient_audio tool not found at $PHYSICAL_PYTHON (set PHYSICAL_PYTHON)"
         return
     fi
-    python_check numpy "pip install -r $ENTITY_PYTHON/ambient_audio/requirements.txt"
-    python_check scipy "pip install -r $ENTITY_PYTHON/ambient_audio/requirements.txt"
-    if (cd "$ENTITY_PYTHON" && PYTHONPATH=. python3 -m unittest ambient_audio.tests.test_similarity \
+    python_check numpy "pip install -r $PHYSICAL_PYTHON/ambient_audio/requirements.txt"
+    python_check scipy "pip install -r $PHYSICAL_PYTHON/ambient_audio/requirements.txt"
+    if (cd "$PHYSICAL_PYTHON" && PYTHONPATH=. python3 -m unittest ambient_audio.tests.test_similarity \
         >"$TMP/aa.log" 2>&1); then
         pass "smoke: ambient_audio similarity tests"
     else
@@ -333,21 +333,21 @@ check_qr() {
 }
 
 check_human_presence() {
-    if [ ! -d "$ENTITY_PYTHON/human_presence" ]; then
-        fail "human_presence tool not found at $ENTITY_PYTHON (set ENTITY_PYTHON)"
+    if [ ! -d "$PHYSICAL_PYTHON/human_presence" ]; then
+        fail "human_presence tool not found at $PHYSICAL_PYTHON (set PHYSICAL_PYTHON)"
         return
     fi
     python_check cv2 "sudo apt-get install -y python3-opencv"
-    local models=$ENTITY_PYTHON/human_presence/models
+    local models=$PHYSICAL_PYTHON/human_presence/models
     if [ -f "$models/MobileNetSSD_deploy.prototxt" ] && [ -f "$models/MobileNetSSD_deploy.caffemodel" ]; then
         pass "MobileNet-SSD model files"
     else
-        need "model files missing in $models" "see $ENTITY_PYTHON/human_presence/README.md (Setup)"
+        need "model files missing in $models" "see $PHYSICAL_PYTHON/human_presence/README.md (Setup)"
         return
     fi
-    if PYTHONPATH="$ENTITY_PYTHON" python3 -c \
+    if PYTHONPATH="$PHYSICAL_PYTHON" python3 -c \
         "import cv2, numpy; cv2.imwrite('$TMP/blank.jpg', numpy.zeros((300, 300, 3), numpy.uint8))" 2>/dev/null &&
-        PYTHONPATH="$ENTITY_PYTHON" python3 -m human_presence --image "$TMP/blank.jpg" 2>/dev/null |
+        PYTHONPATH="$PHYSICAL_PYTHON" python3 -m human_presence --image "$TMP/blank.jpg" 2>/dev/null |
         grep -q '^PERSON present=0'; then
         pass "smoke: detector reports no person on a blank image"
     else
@@ -355,7 +355,7 @@ check_human_presence() {
     fi
     if [ $HW = 1 ] && linux_only; then
         local line
-        line=$(PYTHONPATH="$ENTITY_PYTHON" python3 -m human_presence --capture 2>/dev/null | grep '^PERSON')
+        line=$(PYTHONPATH="$PHYSICAL_PYTHON" python3 -m human_presence --capture 2>/dev/null | grep '^PERSON')
         if [ -n "$line" ]; then pass "hw: camera capture + detect ($line)"; else warn "hw: camera capture failed"; fi
     fi
 }
