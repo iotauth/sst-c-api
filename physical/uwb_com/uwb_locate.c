@@ -5,6 +5,7 @@
 #include <math.h>
 #include <openssl/crypto.h>
 #include <openssl/hmac.h>
+#include <openssl/rand.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -77,14 +78,16 @@ int uwb_locate_plan_config(const char* plan, uwb_locate_config* c) {
 }
 
 int uwb_locate_session_params(const session_key_t* key, unsigned anchor_index,
+                              const unsigned char* nonce,
                               uwb_range_session* out) {
-    if (!key || !out || key->mac_key_size != MAC_KEY_SIZE ||
+    if (!key || !nonce || !out || key->mac_key_size != MAC_KEY_SIZE ||
         anchor_index >= UWB_LOCATE_MAX_ANCHORS)
         return -1;
-    static const char kLabel[] = "IoTAuth UWB locate session v1";
-    unsigned char input[sizeof(kLabel)], digest[32];
+    static const char kLabel[] = "IoTAuth UWB locate session v2";
+    unsigned char input[sizeof(kLabel) + UWB_RANGE_NONCE_SIZE], digest[32];
     memcpy(input, kLabel, sizeof(kLabel) - 1);
     input[sizeof(kLabel) - 1] = (unsigned char)anchor_index;
+    memcpy(input + sizeof(kLabel), nonce, UWB_RANGE_NONCE_SIZE);
     unsigned dl = 0;
     if (!HMAC(EVP_sha256(), key->mac_key, key->mac_key_size, input,
               sizeof(input), digest, &dl) ||
@@ -140,11 +143,13 @@ int uwb_locate_trilaterate(const uwb_locate_config* c, const int* dist_cm,
 // asks the tag to respond (START), waits until the tag is listening (READY),
 // ranges that anchor from its own board, then releases the tag (NEXT). After
 // the last anchor it trilaterates and sends its verdict and solved point
-// (DONE). START/READY/NEXT carry the anchor index (1 byte); DONE carries
-// verdict | x | y | error (i32 BE).
+// (DONE). START carries the anchor index (1 byte) and that anchor's nonce;
+// READY/NEXT carry the anchor index; DONE carries verdict | x | y | error
+// (i32 BE).
 enum { MSG_START = 1, MSG_READY = 2, MSG_NEXT = 3, MSG_DONE = 4 };
 #define MSG_HEADER 4
 #define MSG_IDX_SIZE (MSG_HEADER + 1)
+#define MSG_START_SIZE (MSG_IDX_SIZE + UWB_RANGE_NONCE_SIZE)  // the longest
 #define MSG_DONE_SIZE (MSG_HEADER + 1 + 4 + 4 + 4)
 // Beyond the ranging windows: radio start-up and control I/O.
 #define CONTROL_SLACK_MS 15000u
@@ -163,7 +168,7 @@ static int32_t get_i32(const unsigned char* p) {
 
 static int send_ctl(SST_session_ctx_t* s, unsigned char type,
                     const unsigned char* body, unsigned len) {
-    unsigned char m[MSG_DONE_SIZE] = {'U', 'P', UWB_LOCATE_VERSION, type};
+    unsigned char m[MSG_START_SIZE] = {'U', 'P', UWB_LOCATE_VERSION, type};
     if (body) memcpy(m + MSG_HEADER, body, len);
     return session_ctl_send(s, m, MSG_HEADER + len);
 }
@@ -207,9 +212,10 @@ int uwb_locate_run_tag(SST_session_ctx_t* session, const uwb_locate_config* c,
     // finished ranging that anchor (NEXT). It never measures or judges.
     for (int i = 0; i < c->n_anchors; ++i) {
         uwb_range_session params;
-        unsigned char idx = (unsigned char)i, m[MSG_IDX_SIZE];
-        if (recv_ctl_idx(session, MSG_START, idx, m, MSG_IDX_SIZE) ||
-            uwb_locate_session_params(&session->s_key, (unsigned)i, &params))
+        unsigned char idx = (unsigned char)i, m[MSG_START_SIZE];
+        if (recv_ctl_idx(session, MSG_START, idx, m, MSG_START_SIZE) ||
+            uwb_locate_session_params(&session->s_key, (unsigned)i,
+                                      m + MSG_IDX_SIZE, &params))
             goto out;
         if (tag->respond(tag->ctx, &params)) {
             SST_print_error("UWB locate: tag could not respond for anchor %d.",
@@ -268,8 +274,12 @@ int uwb_locate_run_anchors(SST_session_ctx_t* session,
         int dist[UWB_RANGE_MAX_SAMPLES];
         const uwb_range_radio* a = anchor_radios[i];
         unsigned char idx = (unsigned char)i, m[MSG_IDX_SIZE];
-        if (uwb_locate_session_params(&session->s_key, (unsigned)i, &params) ||
-            send_ctl(session, MSG_START, &idx, 1) ||
+        // This side judges the result, so it picks each anchor's nonce.
+        unsigned char start[1 + UWB_RANGE_NONCE_SIZE] = {idx};
+        if (RAND_bytes(start + 1, UWB_RANGE_NONCE_SIZE) != 1 ||
+            uwb_locate_session_params(&session->s_key, (unsigned)i, start + 1,
+                                      &params) ||
+            send_ctl(session, MSG_START, start, sizeof(start)) ||
             recv_ctl_idx(session, MSG_READY, idx, m, MSG_IDX_SIZE))
             goto out;
         int n = a->initiate(a->ctx, &params, c->samples, c->timeout_ms, dist);

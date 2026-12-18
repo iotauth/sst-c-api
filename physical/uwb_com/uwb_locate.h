@@ -21,12 +21,13 @@
 // trusting a value the requester computed.
 //
 // Each anchor uses a FiRa session ID and static-STS vupper64 derived from the
-// SST session key and the anchor index, so an anchor ranges only with a tag
-// holding the same session key.
+// SST session key, the anchor index and a fresh nonce that the target picks
+// for each anchor and sends in START, so an anchor ranges only with a tag
+// holding the same session key, and a run's STS is not reused by a later run.
 //
 // Portable: the radios are passed in, so this builds without the hardware.
 
-#define UWB_LOCATE_VERSION 1
+#define UWB_LOCATE_VERSION 2
 #define UWB_LOCATE_MIN_ANCHORS 3
 #define UWB_LOCATE_MAX_ANCHORS 4
 #define UWB_LOCATE_COORD_LIMIT 100000  // |x|,|y| bound, cm
@@ -62,8 +63,10 @@ int uwb_locate_config_valid(const uwb_locate_config* c);
 // 0: absent/not required or explicit DUMMY;
 // -1: malformed, missing required check, other method, invalid config.
 int uwb_locate_plan_config(const char* plan, uwb_locate_config* c);
-// FiRa parameters for one anchor, from the session key and anchor index.
+// FiRa parameters for one anchor, from the session key, the anchor index and
+// the UWB_RANGE_NONCE_SIZE-byte nonce for that anchor.
 int uwb_locate_session_params(const session_key_t* key, unsigned anchor_index,
+                              const unsigned char* nonce,
                               uwb_range_session* out);
 // Least-squares trilateration of (x, y) from the anchors and `dist_cm`.
 // @return 0 and fills *x_cm,*y_cm, or -1 when the anchors are degenerate or

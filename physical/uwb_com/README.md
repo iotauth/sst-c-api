@@ -5,7 +5,7 @@ This directory has two UWB checks. Both run after the SST handshake, over the SS
 - **`PROXIMITY` → `UWB`:** the two endpoints measure the distance between them.
 - **`POSITION_IN_REGION` → `UWB_POSITION`:** the target locates the requester against fixed anchors.
 
-The radios use a FiRa session ID and a static STS value derived from the SST session key, so they range only with a peer holding the same session key. A static STS is an 8-byte value, weaker than a dynamic STS key.
+The radios use a FiRa session ID and a static STS value derived from the SST session key and a fresh nonce. The side that measures picks the nonce for each run and sends it over the SST session, so the radios range only with a peer holding the same session key, and a later run under the same key does not reuse the STS. A static STS is an 8-byte value, weaker than a dynamic STS key.
 
 ## Ranging (`UWB`)
 

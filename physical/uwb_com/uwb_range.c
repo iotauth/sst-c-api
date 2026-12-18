@@ -4,6 +4,7 @@
 
 #include <openssl/crypto.h>
 #include <openssl/hmac.h>
+#include <openssl/rand.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -41,15 +42,17 @@ int uwb_range_plan_config(const char* plan, uwb_range_config* c) {
 }
 
 int uwb_range_session_params(const session_key_t* key, unsigned direction,
+                             const unsigned char* nonce,
                              uwb_range_session* out) {
-    if (!key || !out || key->mac_key_size != MAC_KEY_SIZE ||
+    if (!key || !nonce || !out || key->mac_key_size != MAC_KEY_SIZE ||
         (direction != UWB_RANGE_DIR_REQUESTER_MEASURES &&
          direction != UWB_RANGE_DIR_TARGET_MEASURES))
         return -1;
-    static const char kLabel[] = "IoTAuth UWB FiRa session v1";
-    unsigned char input[sizeof(kLabel)], digest[32];
+    static const char kLabel[] = "IoTAuth UWB FiRa session v2";
+    unsigned char input[sizeof(kLabel) + UWB_RANGE_NONCE_SIZE], digest[32];
     memcpy(input, kLabel, sizeof(kLabel) - 1);
     input[sizeof(kLabel) - 1] = (unsigned char)direction;
+    memcpy(input + sizeof(kLabel), nonce, UWB_RANGE_NONCE_SIZE);
     unsigned dl = 0;
     if (!HMAC(EVP_sha256(), key->mac_key, key->mac_key_size, input,
               sizeof(input), digest, &dl) ||
@@ -64,17 +67,19 @@ int uwb_range_session_params(const session_key_t* key, unsigned direction,
 }
 
 // Control messages, inside secure messages: 'U' 'R' version type | body.
-// START/READY: direction. DONE: direction | verdict | median_cm (i16 BE).
+// START: direction | nonce. READY: direction.
+// DONE: direction | verdict | median_cm (i16 BE).
 enum { MSG_START = 1, MSG_READY = 2, MSG_DONE = 3 };
 #define MSG_HEADER 4
 #define MSG_DIR_SIZE (MSG_HEADER + 1)
+#define MSG_START_SIZE (MSG_DIR_SIZE + UWB_RANGE_NONCE_SIZE)
 #define MSG_DONE_SIZE (MSG_HEADER + 1 + 1 + 2)
 // Beyond one side's collection window: radio start-up and control I/O.
 #define CONTROL_SLACK_MS 15000u
 
 static int send_msg(SST_session_ctx_t* s, unsigned char type,
                     const unsigned char* body, unsigned len) {
-    unsigned char m[MSG_DONE_SIZE] = {'U', 'R', UWB_RANGE_VERSION, type};
+    unsigned char m[MSG_START_SIZE] = {'U', 'R', UWB_RANGE_VERSION, type};
     memcpy(m + MSG_HEADER, body, len);
     return session_ctl_send(s, m, MSG_HEADER + len);
 }
@@ -97,10 +102,13 @@ static int measure(SST_session_ctx_t* s, const uwb_range_config* c,
                    const uwb_range_radio* radio, unsigned dir,
                    uwb_range_result* r) {
     uwb_range_session params;
-    unsigned char d = (unsigned char)dir, m[MSG_DIR_SIZE];
+    unsigned char start[1 + UWB_RANGE_NONCE_SIZE] = {(unsigned char)dir};
+    unsigned char m[MSG_DIR_SIZE];
     int distances[UWB_RANGE_MAX_SAMPLES];
-    if (uwb_range_session_params(&s->s_key, dir, &params) ||
-        send_msg(s, MSG_START, &d, 1) ||
+    // This side judges the result, so it picks the run's nonce.
+    if (RAND_bytes(start + 1, UWB_RANGE_NONCE_SIZE) != 1 ||
+        uwb_range_session_params(&s->s_key, dir, start + 1, &params) ||
+        send_msg(s, MSG_START, start, sizeof(start)) ||
         recv_msg(s, MSG_READY, dir, m, sizeof(m)))
         return -1;
     // Before the radio starts this session: initiate() only counts reports
@@ -126,7 +134,7 @@ static int measure(SST_session_ctx_t* s, const uwb_range_config* c,
     int16_t med = (int16_t)(r->median_cm < -32768  ? -32768
                             : r->median_cm > 32767 ? 32767
                                                    : r->median_cm);
-    unsigned char done[4] = {d, (unsigned char)r->local_pass,
+    unsigned char done[4] = {(unsigned char)dir, (unsigned char)r->local_pass,
                              (unsigned char)((uint16_t)med >> 8),
                              (unsigned char)med};
     return send_msg(s, MSG_DONE, done, sizeof(done));
@@ -136,9 +144,9 @@ static int measure(SST_session_ctx_t* s, const uwb_range_config* c,
 static int respond(SST_session_ctx_t* s, const uwb_range_radio* radio,
                    unsigned dir, uwb_range_result* r) {
     uwb_range_session params;
-    unsigned char d = (unsigned char)dir, m[MSG_DONE_SIZE];
-    if (recv_msg(s, MSG_START, dir, m, MSG_DIR_SIZE) ||
-        uwb_range_session_params(&s->s_key, dir, &params))
+    unsigned char d = (unsigned char)dir, m[MSG_START_SIZE];
+    if (recv_msg(s, MSG_START, dir, m, MSG_START_SIZE) ||
+        uwb_range_session_params(&s->s_key, dir, m + MSG_DIR_SIZE, &params))
         return -1;
     if (radio->respond(radio->ctx, &params)) {
         SST_print_error("UWB range: could not start responding.");

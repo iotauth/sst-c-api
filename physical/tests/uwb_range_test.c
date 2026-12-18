@@ -176,19 +176,27 @@ static void params_tests(void) {
     init(e);
     uwb_range_session a, b;
     const session_key_t* k = &e[0].session.s_key;
-    assert(!uwb_range_session_params(k, 1, &a));
-    assert(!uwb_range_session_params(k, 1, &b) && !memcmp(&a, &b, sizeof(a)));
+    unsigned char n1[UWB_RANGE_NONCE_SIZE] = {1},
+                  n2[UWB_RANGE_NONCE_SIZE] = {2};
+    assert(!uwb_range_session_params(k, 1, n1, &a));
+    assert(!uwb_range_session_params(k, 1, n1, &b) &&
+           !memcmp(&a, &b, sizeof(a)));
     assert(a.session_id >= 1 && a.session_id <= 0x7fffffffu);
-    assert(!uwb_range_session_params(k, 2, &b) && memcmp(&a, &b, sizeof(a)));
+    assert(!uwb_range_session_params(k, 2, n1, &b) &&
+           memcmp(&a, &b, sizeof(a)));
+    // A new run (nonce) under the same key gets different parameters.
+    assert(!uwb_range_session_params(k, 1, n2, &b) &&
+           memcmp(&a, &b, sizeof(a)));
     session_key_t other = *k;
     other.mac_key[0] ^= 1;
-    assert(!uwb_range_session_params(&other, 1, &b) &&
+    assert(!uwb_range_session_params(&other, 1, n1, &b) &&
            memcmp(&a, &b, sizeof(a)));
-    assert(uwb_range_session_params(k, 3, &b) == -1);
+    assert(uwb_range_session_params(k, 3, n1, &b) == -1);
+    assert(uwb_range_session_params(k, 1, NULL, &b) == -1);
     // A session key without a MAC key (cryptoSpec mac NONE) is refused.
     other = *k;
     other.mac_key_size = 0;
-    assert(uwb_range_session_params(&other, 1, &b) == -1);
+    assert(uwb_range_session_params(&other, 1, n1, &b) == -1);
     for (int i = 0; i < 2; ++i) close(e[i].session.sock);
 }
 

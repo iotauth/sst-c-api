@@ -16,14 +16,17 @@
 // peer over secure messages (informational).
 //
 // Both radios are configured with a FiRa session ID and static-STS vupper64
-// derived from the SST session's MAC key, per direction, so they range only
-// with a peer holding the same session key (static STS: an 8-byte value,
+// derived from the SST session's MAC key, the direction and a fresh nonce
+// that the measuring side picks for each run and sends in START, so they
+// range only with a peer holding the same session key, and a run's STS is
+// not reused by a later run under the same key (static STS: an 8-byte value,
 // weaker than a dynamic STS key).
 //
 // Portable: the radio is passed in, so this builds without the hardware.
 
-#define UWB_RANGE_VERSION 1
+#define UWB_RANGE_VERSION 2
 #define UWB_RANGE_VUPPER64_SIZE 8
+#define UWB_RANGE_NONCE_SIZE 16
 #define UWB_RANGE_MAX_DISTANCE_CM_LIMIT 10000
 #define UWB_RANGE_MAX_SAMPLES 100
 #define UWB_RANGE_TIMEOUT_MS_LIMIT 60000
@@ -72,8 +75,10 @@ int uwb_range_config_valid(const uwb_range_config* config);
 // 0: absent/not required or explicit DUMMY;
 // -1: malformed, missing required check, other method, invalid config.
 int uwb_range_plan_config(const char* plan, uwb_range_config* config);
-// FiRa parameters for one direction, from the session's MAC key.
+// FiRa parameters for one direction, from the session's MAC key and the
+// run's UWB_RANGE_NONCE_SIZE-byte nonce.
 int uwb_range_session_params(const session_key_t* key, unsigned direction,
+                             const unsigned char* nonce,
                              uwb_range_session* out);
 // Runs both directions over session->sock. Bounds every read on it with
 // SO_RCVTIMEO, restored after. @return 1 when this side's own check

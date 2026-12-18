@@ -264,11 +264,16 @@ int main(void) {
     // A session key without a MAC key (cryptoSpec mac NONE) is refused.
     {
         session_key_t k = {0};
-        uwb_range_session p;
+        uwb_range_session p, q;
+        unsigned char n1[UWB_RANGE_NONCE_SIZE] = {1};
+        unsigned char n2[UWB_RANGE_NONCE_SIZE] = {2};
         k.mac_key_size = MAC_KEY_SIZE;
-        assert(uwb_locate_session_params(&k, 0, &p) == 0);
+        assert(uwb_locate_session_params(&k, 0, n1, &p) == 0);
+        // A new run (nonce) under the same key gets different parameters.
+        assert(uwb_locate_session_params(&k, 0, n2, &q) == 0 &&
+               memcmp(&p, &q, sizeof(p)));
         k.mac_key_size = 0;
-        assert(uwb_locate_session_params(&k, 0, &p) == -1);
+        assert(uwb_locate_session_params(&k, 0, n1, &p) == -1);
     }
 
     // Tag at the expected point: within tolerance, both sides succeed.
