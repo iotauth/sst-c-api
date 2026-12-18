@@ -54,10 +54,10 @@ void SST_print_warning(const char* fmt, ...) {
     va_end(args);
 }
 
-// Shared implementation for SST_print_error()/SST_print_error_exit(), taking
-// an already-started va_list rather than being passed one as a plain vararg
-// (which would not forward the caller's actual arguments).
-static void SST_print_error_valist(const char* fmt, va_list args) {
+// Print out error messages along with errno if set.
+void SST_print_error(const char* fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
     // Print the "ERROR:" prefix to stderr
     fprintf(stderr, "ERROR: ");
     // Print the formatted error message to stderr (without adding a newline)
@@ -68,20 +68,22 @@ static void SST_print_error_valist(const char* fmt, va_list args) {
     }
     // End the line after the error message and errno
     fprintf(stderr, "\n");
-}
-
-// Print out error messages along with errno if set.
-void SST_print_error(const char* fmt, ...) {
-    va_list args;
-    va_start(args, fmt);
-    SST_print_error_valist(fmt, args);
     va_end(args);
 }
 
 void SST_print_error_exit(const char* fmt, ...) {
     va_list args;
     va_start(args, fmt);
-    SST_print_error_valist(fmt, args);
+    // Print the "ERROR:" prefix to stderr
+    fprintf(stderr, "ERROR: ");
+    // Print the formatted error message to stderr (without adding a newline)
+    vfprintf(stderr, fmt, args);
+    // Print errno if it is set
+    if (errno != 0) {
+        fprintf(stderr, " (errno: %d, %s)", errno, strerror(errno));
+    }
+    // End the line after the error message and errno
+    fprintf(stderr, "\n");
     va_end(args);
     exit(1);
 }
@@ -736,10 +738,7 @@ int parse_json_string_value(const char* json_str, const char* key,
     }
     cur++;  // Skip the opening quote
 
-    // Copy the value up to the closing quote, unescaping \" and \\ so that a
-    // JSON value nested inside this string value (e.g. a challenge JSON
-    // string) comes out intact instead of being cut short at its first
-    // escaped quote.
+    // Copy the value up to the closing quote, unescaping \" and \\.
     size_t out_idx = 0;
     while (*cur != '\0' && *cur != '\"') {
         char c = *cur;
