@@ -20,7 +20,7 @@ naturally occurring ambient audio only.
 ## Install
 
 ```bash
-cd physical/python   # from the sst-c-api root
+cd physical/ambient_audio_com   # from the sst-c-api root
 python3 -m venv .venv
 .venv/bin/pip install -r ambient_audio/requirements.txt   # numpy, scipy
 ```
@@ -31,10 +31,10 @@ recording with `arecord`. How the C entity finds this tool (`PYTHONPATH`,
 
 ## Usage
 
-Run from `physical/python/` so the package is importable:
+Run from `physical/ambient_audio_com/` so the package is importable:
 
 ```bash
-cd physical/python   # from the sst-c-api root
+cd physical/ambient_audio_com   # from the sst-c-api root
 
 # One machine-readable result line (what the C entity runs)
 .venv/bin/python -m ambient_audio score local.wav peer.wav --threshold 0.3 --max-lag-ms 150 --min-power-dbfs -55
@@ -121,7 +121,7 @@ power here is dBFS, not the paper's 40 dB measure.
 ## Tests
 
 ```bash
-cd physical/python   # from the sst-c-api root
+cd physical/ambient_audio_com   # from the sst-c-api root
 PYTHONPATH=. .venv/bin/python -m unittest ambient_audio.tests.test_similarity -v
 ```
 

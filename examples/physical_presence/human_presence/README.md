@@ -18,7 +18,7 @@ This is a known limitation; keep the camera's view clear and lit.
 
 ## Setup (Raspberry Pi)
 
-Run these from `physical/python/human_presence/`; `detect.py` looks for the model
+Run these from `examples/physical_presence/human_presence/`; `detect.py` looks for the model
 files in `models/` next to it. The download is pinned to one commit of the
 third-party repository and checked against known hashes.
 
@@ -31,7 +31,7 @@ third-party repository and checked against known hashes.
 
 ## Use
 
-From `physical/python/human_presence/`:
+From `examples/physical_presence/human_presence/`:
 
     python3 detect.py --capture                 # capture + detect
     python3 detect.py --image frame.jpg         # run on an existing image

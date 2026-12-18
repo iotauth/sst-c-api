@@ -33,12 +33,12 @@ See [Checking an installation](#checking-an-installation).
 | `wifi_com/` | `PROXIMITY` → `WIFI_RSSI` | RSSI over a dedicated Wi-Fi link that the endpoints bring up with Auth-provisioned credentials, plus optional response timing | second Wi-Fi interface (USB dongle) on each side |
 | `uwb_com/` | `PROXIMITY` → `UWB`, `POSITION_IN_REGION` → `UWB_POSITION` | UWB two-way ranging (median distance), and trilateration against fixed anchors | Qorvo DWM3001CDK boards over USB serial |
 
-The example also runs checks whose code lives in `examples/physical_presence` and `physical/python`. `check_install.sh` covers them too:
+The example also runs checks whose code lives in `examples/physical_presence`. `check_install.sh` covers them too:
 
 | Check → method | Where | Hardware |
 |---|---|---|
 | `PROXIMITY` → `QR` | robot scans the locker's QR code (`qr_stream_scan.py`); locker shows it (`qr_io.h`) | Pi camera (robot), display on the framebuffer (locker) |
-| `HUMAN_PRESENCE` → `CAMERA_PERSON` | `physical/python/human_presence` (OpenCV MobileNet-SSD) | Pi camera (robot) |
+| `HUMAN_PRESENCE` → `CAMERA_PERSON` | `examples/physical_presence/human_presence` (OpenCV MobileNet-SSD) | Pi camera (robot) |
 | `TEMPERATURE_CHECK` → `THERMOMETER`, `HUMIDITY_CHECK` → `HUMIDITY` | `temp_sensor.h` reads an ESP32 that streams `TEMP=<c> HUM=<%>` | ESP32 over USB serial (locker) |
 
 `DUMMY` needs no hardware. It is never accepted as evidence.
@@ -85,11 +85,11 @@ git clone https://github.com/ggerganov/ggwave.git physical/ultrasonic_com/ggwave
 
 ```bash
 sudo apt-get install -y alsa-utils python3-numpy python3-scipy
-# or: pip install -r physical/python/ambient_audio/requirements.txt   (from the sst-c-api root)
+# or: pip install -r physical/ambient_audio_com/ambient_audio/requirements.txt   (from the sst-c-api root)
 ```
 
 - Recording uses `arecord` on the `--mic` card.
-- The comparison runs `python3 -m ambient_audio`, so `physical/python` must be on `PYTHONPATH`. Set `AMBIENT_AUDIO_CMD` to run it another way.
+- The comparison runs `python3 -m ambient_audio`, so `physical/ambient_audio_com` must be on `PYTHONPATH`. Set `AMBIENT_AUDIO_CMD` to run it another way.
 
 ### Bluetooth: BlueZ
 
@@ -138,7 +138,7 @@ The locker shows its code with `--show-qr` and the robot scans with `--scan-qr`.
 sudo apt-get install -y python3-opencv rpicam-apps
 ```
 
-Then download the MobileNet-SSD files into `physical/python/human_presence/models/`. The commands are in [`physical/python/human_presence/README.md`](python/human_presence/README.md). The robot runs `python3 -m human_presence`, so `physical/python` must be on `PYTHONPATH`. Set `HUMAN_PRESENCE_CMD` to run it another way.
+Then download the MobileNet-SSD files into `examples/physical_presence/human_presence/models/`. The commands are in [`examples/physical_presence/human_presence/README.md`](../examples/physical_presence/human_presence/README.md). The robot runs `python3 -m human_presence`, so `examples/physical_presence` must be on `PYTHONPATH`. Set `HUMAN_PRESENCE_CMD` to run it another way.
 
 ### Temperature and humidity: ESP32 over serial
 
@@ -176,7 +176,7 @@ How to read the result:
 - `WARN` means hardware that is not attached or not reachable, such as no `wlan1` or no serial device.
 - `SKIP` means a check that does not apply here (Linux-only modules on another OS, or `--hw` without root).
 
-Device settings can be overridden with environment variables: `MIC`, `SPK`, `LIFI_TX_GPIO`, `LIFI_RX_GPIO`, `WIFI_IFACE`, `UWB_DEV`, `TEMP_DEV`, `BUILD_DIR`, `PHYSICAL_PYTHON`.
+Device settings can be overridden with environment variables: `MIC`, `SPK`, `LIFI_TX_GPIO`, `LIFI_RX_GPIO`, `WIFI_IFACE`, `UWB_DEV`, `TEMP_DEV`, `BUILD_DIR`.
 
 The check covers one machine. A full method run needs both endpoints and Auth. `examples/test_physical_presence.sh` in the iotauth repository runs Auth, locker and robot on localhost.
 

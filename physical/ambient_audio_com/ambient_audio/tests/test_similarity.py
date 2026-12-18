@@ -23,8 +23,8 @@ from ambient_audio.similarity import CompareConfig, compare, load_wav
 SR = 16000
 DUR = 3.0
 CFG = CompareConfig(sample_rate=SR)
-# physical/python, from which `python -m ambient_audio` resolves the package.
-PHYSICAL_PYTHON_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# physical/ambient_audio_com, from which `python -m ambient_audio` resolves the package.
+PACKAGE_PARENT_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def _write_wav(
@@ -151,7 +151,7 @@ class ScoreLineTest(unittest.TestCase):
         # Run as the C entity does: a separate `python -m ambient_audio` process.
         return subprocess.run(
             [sys.executable, "-m", "ambient_audio", "score", *args, "--sample-rate", str(SR)],
-            cwd=PHYSICAL_PYTHON_DIR,
+            cwd=PACKAGE_PARENT_DIR,
             capture_output=True,
             text=True,
             check=False,

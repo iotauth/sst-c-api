@@ -76,7 +76,7 @@ jobs:
         MPLBACKEND=Agg "$RUNNER_TEMP/sst-plot-tests/bin/python" -m unittest discover -s examples/SST_Testbed/plot_generators -v
 
     - name: Run ambient_audio unit tests
-      working-directory: physical/python
+      working-directory: physical/ambient_audio_com
       run: |
         python3 -m venv "$RUNNER_TEMP/ambient-audio-tests"
         "$RUNNER_TEMP/ambient-audio-tests/bin/pip" install --only-binary :all: -r ambient_audio/requirements.txt
