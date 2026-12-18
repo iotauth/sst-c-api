@@ -23,9 +23,8 @@
 #include "../../physical/bluetooth_com/bt_sst_handshake.h"
 #endif
 
-// Listens on the given TCP port and accepts one incoming connection.
-// @param serv_sock Receives the listening socket, so the caller can close it.
-// @return The accepted client socket, or -1 on error.
+// Tells the robot that the Wi-Fi measurement socket is listening (WRDY).
+// @return 0 or -1.
 static int physical_wifi_send_ready(SST_session_ctx_t* session) {
     unsigned char msg[] = PHYS_WIFI_READY_PREFIX;
     return session_ctl_send(session, msg, sizeof(msg));
@@ -120,6 +119,9 @@ static int physical_ble_measure_setup_locker(physical_options* o,
 #endif
 }
 
+// Listens on the given TCP port and accepts one incoming connection.
+// @param serv_sock Receives the listening socket, so the caller can close it.
+// @return The accepted client socket, or -1 on error.
 static int accept_tcp_connection(int port, int* serv_sock) {
     struct sockaddr_in serv_addr, clnt_addr;
     socklen_t clnt_addr_size;
