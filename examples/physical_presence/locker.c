@@ -6,9 +6,9 @@
 #include <unistd.h>
 
 #include "../../physical/qr_com/qr_io.h"
+#include "../../physical/temp_sensor_com/temp_sensor.h"
 #include "../../src/c_api.h"
 #include "physical_options.h"
-#include "temp_sensor.h"
 
 #ifdef HAVE_GGWAVE_TRANSPORT
 #include "../../physical/ultrasonic_com/ggwave_sst_handshake.h"
@@ -318,12 +318,13 @@ int main(int argc, char* argv[]) {
     // provisions the threshold in the plan but keeps it out of requiredChecks,
     // so this does not burden the sensor-less requester. Fail-closed. The
     // same holds for HUMIDITY_CHECK (same ESP32 stream).
-    if (!verify_temperature_local(session_ctx->s_key.challenge,
-                                  opts.temp_dev)) {
+    if (!temp_sensor_verify_temperature(session_ctx->s_key.challenge,
+                                        opts.temp_dev)) {
         SST_print_error_exit(
             "LOCKER_OPEN denied: temperature local verification failed.");
     }
-    if (!verify_humidity_local(session_ctx->s_key.challenge, opts.temp_dev)) {
+    if (!temp_sensor_verify_humidity(session_ctx->s_key.challenge,
+                                     opts.temp_dev)) {
         SST_print_error_exit(
             "LOCKER_OPEN denied: humidity local verification failed.");
     }

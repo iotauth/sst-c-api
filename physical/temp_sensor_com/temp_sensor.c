@@ -1,5 +1,6 @@
-#ifndef PHYSICAL_PRESENCE_TEMP_SENSOR_H
-#define PHYSICAL_PRESENCE_TEMP_SENSOR_H
+// Temperature and humidity checks read from an ESP32. See temp_sensor.h.
+#include "temp_sensor.h"
+
 #include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
@@ -7,16 +8,9 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "../../physical/physical_com/freshness.h"
-#include "../../physical/physical_com/plan_json.h"
 #include "../../src/c_common.h"
-#include "physical_options.h"
-
-// Locker-side target-local environment checks read from an ESP32 (MicroPython)
-// that streams one line per second over USB serial, e.g. "TEMP=24.4 HUM=42"
-// (thermistor on GPIO34, DHT11 on GPIO4). Auth provisions each check's
-// threshold in the plan's verificationPlan but keeps it out of requiredChecks,
-// so only the endpoint with the sensor (the locker) enforces it. Fails closed.
+#include "../physical_com/freshness.h"
+#include "../physical_com/plan_json.h"
 
 // Reads one streamed line and parses the number after `prefix` (e.g. "TEMP=" or
 // "HUM="), into *out. @return 0 on success, -1 on error (open/timeout/ERR).
@@ -141,21 +135,15 @@ static int verify_esp_local(const char* challenge, const char* dev,
     return pass ? 1 : 0;
 }
 
-// TEMPERATURE_CHECK (thermistor): min_temperature_celsius <= value_c
-// [<= max_temperature_celsius, when the plan carries it].
-static int verify_temperature_local(const char* challenge, const char* dev) {
+int temp_sensor_verify_temperature(const char* challenge, const char* dev) {
     return verify_esp_local(challenge, dev, "TEMPERATURE_CHECK", "THERMOMETER",
                             "min_temperature_celsius",
                             "max_temperature_celsius", "TEMP=", "temp_c", -120,
                             1000);
 }
 
-// HUMIDITY_CHECK (DHT11): min_humidity <= value_pct
-// [<= max_humidity, when the plan carries it].
-static int verify_humidity_local(const char* challenge, const char* dev) {
+int temp_sensor_verify_humidity(const char* challenge, const char* dev) {
     return verify_esp_local(challenge, dev, "HUMIDITY_CHECK", "HUMIDITY",
                             "min_humidity", "max_humidity",
                             "HUM=", "humidity_pct", 0, 100);
 }
-
-#endif  // PHYSICAL_PRESENCE_TEMP_SENSOR_H

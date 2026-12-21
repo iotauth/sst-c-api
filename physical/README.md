@@ -34,15 +34,12 @@ See [Checking an installation](#checking-an-installation).
 | `uwb_com/` | `PROXIMITY` → `UWB`, `POSITION_IN_REGION` → `UWB_POSITION` | UWB two-way ranging (median distance), and trilateration against fixed anchors | Qorvo DWM3001CDK boards over USB serial |
 | `qr_com/` | `PROXIMITY` → `QR` | The robot scans a fresh nonce the locker shows as a QR code; also how the robot discovers the locker's name | Pi camera (robot), display on the framebuffer (locker) |
 | `camera_com/` | `HUMAN_PRESENCE` → `CAMERA_PERSON` | The Python `human_presence` person detector on one camera frame | Pi camera (robot) |
+| `temp_sensor_com/` | `TEMPERATURE_CHECK` → `THERMOMETER`, `HUMIDITY_CHECK` → `HUMIDITY` | Local checks on the target, read from an ESP32 that streams `TEMP=<c> HUM=<%>` | ESP32 over USB serial (locker) |
 | `tests/` | | Unit tests and `check_install.sh` | none |
 
 Each directory has its own README.
 
-The example ([`examples/physical_presence`](../examples/physical_presence/README.md)) also runs these checks. `check_install.sh` covers them too:
-
-| Check → method | Where | Hardware |
-|---|---|---|
-| `TEMPERATURE_CHECK` → `THERMOMETER`, `HUMIDITY_CHECK` → `HUMIDITY` | `temp_sensor.h` reads an ESP32 that streams `TEMP=<c> HUM=<%>` | ESP32 over USB serial (locker) |
+The example [`examples/physical_presence`](../examples/physical_presence/README.md) runs all of them.
 
 `DUMMY` needs no hardware. It is never accepted as evidence.
 
