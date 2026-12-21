@@ -126,7 +126,7 @@ static int verify_esp_local(const char* challenge, const char* dev,
     }
     int pass = value >= (double)min_val &&
                (!have_max || value <= (double)max_val) &&
-               local_check_fresh(&j, ck, observed_us, name);
+               freshness_local_check_fresh(&j, ck, observed_us, name);
     if (have_max)
         SST_print_log(
             "%s: method=%s %s=%.1f min=%ld max=%ld dev=%s observed_at_us=%llu "

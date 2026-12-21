@@ -233,3 +233,23 @@ gate_decision action_gate_run(const session_key_t* key, const char* action,
     log_report(action ? action : "(none)", r);
     return d;
 }
+
+int freshness_local_check_fresh(const plan_json* j, int check,
+                                uint64_t observed_us, const char* name) {
+    long bound_ms;
+    uint64_t now_us;
+    int f = plan_json_field(j, check, "freshness_ms");
+    if (f == -1) return 1;
+    if (plan_json_int(j, f, 1, FRESHNESS_MAX_MS, &bound_ms) ||
+        freshness_now_us(&now_us) || now_us < observed_us) {
+        SST_print_error("%s: invalid freshness_ms or clock (fail-closed).",
+                        name);
+        return 0;
+    }
+    if (now_us - observed_us > (uint64_t)bound_ms * 1000u) {
+        SST_print_error("%s: observation is older than freshness_ms=%ld.", name,
+                        bound_ms);
+        return 0;
+    }
+    return 1;
+}

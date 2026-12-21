@@ -315,7 +315,8 @@ static bool execute_check(const char* challenge, const char* check_id) {
         }
         // Safety requirement HumanAbsent: the action may proceed only when no
         // person is in the camera-observed region, so a detected person fails.
-        int pass = !present && local_check_fresh(&j, ck, observed_us, check_id);
+        int pass = !present &&
+                   freshness_local_check_fresh(&j, ck, observed_us, check_id);
         SST_print_log(
             "%s: CAMERA_PERSON person_present=%d confidence=%.3f min=%.3f "
             "requires=absent local=%s",

@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include "../../src/c_api.h"
+#include "plan_json.h"
 
 // Physical-context freshness: a protected action may start only while the
 // physical evidence behind every check its plan requires is still young
@@ -129,5 +130,15 @@ gate_decision action_gate_run(const session_key_t* key, const char* action,
                               const action_evidence* e, freshness_clock clock,
                               action_callback start, void* start_ctx,
                               gate_report* report);
+
+// A local check (topology LOCAL, e.g. HUMAN_PRESENCE or TEMPERATURE_CHECK) is
+// enforced by its endpoint, not by the action gate, so the endpoint runs it
+// right before the gate and applies the check's freshness_ms itself: an
+// observation taken no earlier than `observed_us` must still be within the
+// bound when the check completes. A check without freshness_ms has no bound.
+// `j` is the parsed plan, `check` the check's object in it, and `name` the
+// check's name for the error log. @return 1 when fresh, 0 otherwise.
+int freshness_local_check_fresh(const plan_json* j, int check,
+                                uint64_t observed_us, const char* name);
 
 #endif  // SST_PHYSICAL_FRESHNESS_H

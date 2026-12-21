@@ -14,32 +14,6 @@
 #include "../../physical/lifi_com/lifi_sst_handshake.h"
 #endif
 
-// A local check (topology LOCAL, e.g. HUMAN_PRESENCE or TEMPERATURE_CHECK) is
-// enforced by its endpoint, not by the action gate, so the endpoint runs it
-// right before the gate and applies the check's freshness_ms itself: an
-// observation taken no earlier than `observed_us` must still be within the
-// bound when the check completes. A check without freshness_ms has no bound.
-// @return 1 when fresh, 0 otherwise.
-static int local_check_fresh(const plan_json* j, int check,
-                             uint64_t observed_us, const char* name) {
-    long bound_ms;
-    uint64_t now_us;
-    int f = plan_json_field(j, check, "freshness_ms");
-    if (f == -1) return 1;
-    if (plan_json_int(j, f, 1, FRESHNESS_MAX_MS, &bound_ms) ||
-        freshness_now_us(&now_us) || now_us < observed_us) {
-        SST_print_error("%s: invalid freshness_ms or clock (fail-closed).",
-                        name);
-        return 0;
-    }
-    if (now_us - observed_us > (uint64_t)bound_ms * 1000u) {
-        SST_print_error("%s: observation is older than freshness_ms=%ld.", name,
-                        bound_ms);
-        return 0;
-    }
-    return 1;
-}
-
 // Command line shared by robot and locker.
 typedef struct {
     const char* config_path;

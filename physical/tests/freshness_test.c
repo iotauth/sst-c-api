@@ -305,13 +305,37 @@ static void run_tests(void) {
     assert(freshness_now_us(&b) == 0 && b >= a);
 }
 
+// A local check's own freshness bound, on the real clock.
+static void local_check_tests(void) {
+    plan_json j;
+    assert(
+        !plan_json_parse("{\"verificationPlan\":{\"T\":{\"freshness_ms\":1000},"
+                         "\"N\":{},\"B\":{\"freshness_ms\":0}}}",
+                         &j));
+    int plan = plan_json_field(&j, 0, "verificationPlan");
+    int t = plan_json_field(&j, plan, "T");
+    uint64_t now;
+    assert(freshness_now_us(&now) == 0 && now > 2000000);
+    // Within the bound passes; older than it, or observed in the future,
+    // fails.
+    assert(freshness_local_check_fresh(&j, t, now, "T") == 1);
+    assert(freshness_local_check_fresh(&j, t, now - 2000000, "T") == 0);
+    assert(freshness_local_check_fresh(&j, t, now + 60000000, "T") == 0);
+    // No freshness_ms: no bound. An out-of-range bound fails closed.
+    assert(freshness_local_check_fresh(&j, plan_json_field(&j, plan, "N"), 0,
+                                       "N") == 1);
+    assert(freshness_local_check_fresh(&j, plan_json_field(&j, plan, "B"), now,
+                                       "B") == 0);
+}
+
 int main(void) {
     plan_tests();
     decision_tests();
     context_tests();
     run_tests();
+    local_check_tests();
     puts(
         "Freshness: plan parsing, bounds, denial reasons, context binding, "
-        "re-verification and gate run tests passed.");
+        "re-verification, gate run and local check tests passed.");
     return 0;
 }
