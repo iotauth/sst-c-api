@@ -43,7 +43,7 @@ jobs:
     - name: Configure CMake
       # Configure CMake in a 'build' subdirectory. `CMAKE_BUILD_TYPE` is only required if you are using a single-configuration generator such as make.
       # See https://cmake.org/cmake/help/latest/variable/CMAKE_BUILD_TYPE.html?highlight=cmake_build_type
-      run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+      run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DSST_BUILD_PHYSICAL=ON
 
     - name: Build
       # Build your program with the given configuration
@@ -54,6 +54,14 @@ jobs:
       # Execute tests defined by the CMake configuration.
       # See https://cmake.org/cmake/help/latest/manual/ctest.1.html for more detail
       run: ctest -C ${{env.BUILD_TYPE}}
+
+    - name: Build physical presence example
+      # With BlueZ, so the Bluetooth transport and BLE checks are compiled
+      # too; pigpio and ggwave are not available here.
+      run: |
+        sudo apt-get install -y libbluetooth-dev
+        cmake -S examples/physical_presence -B examples/physical_presence/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+        cmake --build examples/physical_presence/build --config ${{env.BUILD_TYPE}}
 
     - name: Build SST Testbed TCP and UDP programs
       run: |
@@ -66,6 +74,13 @@ jobs:
         python3 -m venv "$RUNNER_TEMP/sst-plot-tests"
         "$RUNNER_TEMP/sst-plot-tests/bin/pip" install pandas matplotlib
         MPLBACKEND=Agg "$RUNNER_TEMP/sst-plot-tests/bin/python" -m unittest discover -s examples/SST_Testbed/plot_generators -v
+
+    - name: Run ambient_audio unit tests
+      working-directory: physical/ambient_audio_com
+      run: |
+        python3 -m venv "$RUNNER_TEMP/ambient-audio-tests"
+        "$RUNNER_TEMP/ambient-audio-tests/bin/pip" install --only-binary :all: -r ambient_audio/requirements.txt
+        "$RUNNER_TEMP/ambient-audio-tests/bin/python" -m unittest ambient_audio.tests.test_similarity -v
 
   Integration-test:
     name: Integration-test

@@ -229,21 +229,24 @@ static int read_from_socket_with_type(int socket, int type, unsigned char* buf,
     return -1;
 }
 
+// Reads a variable length integer one byte at a time into buf, which holds
+// max_length bytes. EOF, a read error, or a longer integer is an error.
 static int read_variable_length_one_byte_each(int socket, int type,
-                                              unsigned char* buf) {
-    int length = 1;
-    int received_buf_length = read_from_socket_with_type(socket, type, buf, 1);
-    if (received_buf_length < 0) {
-        SST_print_error(
-            "Socket read error in read_variable_length_one_byte_each().");
-        return -1;
+                                              unsigned char* buf,
+                                              int max_length) {
+    for (int length = 0; length < max_length; length++) {
+        if (read_from_socket_with_type(socket, type, buf + length, 1) != 1) {
+            SST_print_error(
+                "Socket read error in read_variable_length_one_byte_each().");
+            return -1;
+        }
+        if (buf[length] <= 127) {
+            return length + 1;
+        }
     }
-    if (buf[0] > 127) {
-        return length +
-               read_variable_length_one_byte_each(socket, type, buf + 1);
-    } else {
-        return length;
-    }
+    SST_print_error("Variable length integer longer than %d bytes.",
+                    max_length);
+    return -1;
 }
 
 static int read_tcp_payload(int socket, int type, unsigned char* message_type,
@@ -266,7 +269,8 @@ static int read_tcp_payload(int socket, int type, unsigned char* message_type,
     *message_type = received_buf[0];
     // Read one bytes each, until the variable length buffer ends.
     int var_length_buf_size = read_variable_length_one_byte_each(
-        socket, type, received_buf + MESSAGE_TYPE_SIZE);
+        socket, type, received_buf + MESSAGE_TYPE_SIZE,
+        MAX_PAYLOAD_BUF_SIZE - MESSAGE_TYPE_SIZE);
     if (var_length_buf_size < 0) {
         SST_print_error("Failed to read_variable_length_one_byte_each().");
         return -1;
@@ -752,6 +756,71 @@ int parse_json_string_value(const char* json_str, const char* key,
         return -1;
     }
     value_buf[out_idx] = '\0';
+
+    return 0;
+}
+
+int extract_json_object_value(const char* json_str, const char* key,
+                              char* value_buf, size_t value_buf_size) {
+    if (json_str == NULL || key == NULL || value_buf == NULL ||
+        value_buf_size == 0) {
+        return -1;
+    }
+
+    char key_pattern[256];
+    snprintf(key_pattern, sizeof(key_pattern), "\"%s\"", key);
+
+    const char* key_pos = strstr(json_str, key_pattern);
+    if (key_pos == NULL) {
+        return -1;
+    }
+
+    const char* cur = key_pos + strlen(key_pattern);
+    while (*cur != '\0' && (*cur == ' ' || *cur == '\t' || *cur == '\n' ||
+                            *cur == '\r' || *cur == ':')) {
+        cur++;
+    }
+    if (*cur != '{') {
+        return -1;
+    }
+
+    // Scan for the matching closing brace, tracking whether we are inside a
+    // quoted string so that braces in string values are not miscounted.
+    const char* start = cur;
+    int depth = 0;
+    bool in_string = false;
+    while (*cur != '\0') {
+        char c = *cur;
+        if (in_string) {
+            if (c == '\\' && *(cur + 1) != '\0') {
+                cur++;
+            } else if (c == '\"') {
+                in_string = false;
+            }
+        } else {
+            if (c == '\"') {
+                in_string = true;
+            } else if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+            }
+        }
+        cur++;
+        if (depth == 0) {
+            break;
+        }
+    }
+    if (depth != 0) {
+        return -1;  // Unterminated object.
+    }
+
+    size_t len = (size_t)(cur - start);
+    if (len >= value_buf_size) {
+        return -1;  // Object does not fit in value_buf.
+    }
+    memcpy(value_buf, start, len);
+    value_buf[len] = '\0';
 
     return 0;
 }
