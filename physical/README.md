@@ -32,6 +32,7 @@ See [Checking an installation](#checking-an-installation).
 | `bluetooth_com/` | `PROXIMITY` → `BLE_RSSI` | BLE advertisement RSSI, optional response timing over an L2CAP link, and an SST handshake over Bluetooth (`--comm_type bluetooth`) | Bluetooth LE adapter |
 | `wifi_com/` | `PROXIMITY` → `WIFI_RSSI` | RSSI over a dedicated Wi-Fi link that the endpoints bring up with Auth-provisioned credentials, plus optional response timing | second Wi-Fi interface (USB dongle) on each side |
 | `uwb_com/` | `PROXIMITY` → `UWB`, `POSITION_IN_REGION` → `UWB_POSITION` | UWB two-way ranging (median distance), and trilateration against fixed anchors | Qorvo DWM3001CDK boards over USB serial |
+| `qr_com/` | `PROXIMITY` → `QR` | The robot scans a fresh nonce the locker shows as a QR code; also how the robot discovers the locker's name | Pi camera (robot), display on the framebuffer (locker) |
 | `camera_com/` | `HUMAN_PRESENCE` → `CAMERA_PERSON` | The Python `human_presence` person detector on one camera frame | Pi camera (robot) |
 | `tests/` | | Unit tests and `check_install.sh` | none |
 
@@ -41,7 +42,6 @@ The example ([`examples/physical_presence`](../examples/physical_presence/README
 
 | Check → method | Where | Hardware |
 |---|---|---|
-| `PROXIMITY` → `QR` | robot scans the locker's QR code (`qr_stream_scan.py`); locker shows it (`qr_io.h`) | Pi camera (robot), display on the framebuffer (locker) |
 | `TEMPERATURE_CHECK` → `THERMOMETER`, `HUMIDITY_CHECK` → `HUMIDITY` | `temp_sensor.h` reads an ESP32 that streams `TEMP=<c> HUM=<%>` | ESP32 over USB serial (locker) |
 
 `DUMMY` needs no hardware. It is never accepted as evidence.

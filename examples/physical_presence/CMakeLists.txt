@@ -21,11 +21,12 @@ target_link_libraries(locker sst-physical)
 foreach(target robot locker)
   target_sources(${target} PRIVATE ../../physical/uwb_com/uwb_range_device.c
                                    ../../physical/wifi_com/wifi_rssi_device.c
-                                   ../../physical/wifi_com/wifi_timing.c)
+                                   ../../physical/wifi_com/wifi_timing.c
+                                   ../../physical/qr_com/qr_io.c)
   target_link_libraries(${target} Threads::Threads)
-  # The QR scan helper, run by absolute path from any working directory.
+  # The QR stream scanner, run by absolute path from any working directory.
   target_compile_definitions(${target} PRIVATE
-    QR_STREAM_SCAN="${CMAKE_CURRENT_SOURCE_DIR}/qr_stream_scan.py")
+    QR_STREAM_SCAN="${CMAKE_CURRENT_SOURCE_DIR}/../../physical/qr_com/qr_stream_scan.py")
 endforeach()
 
 # Optional ggwave/ALSA-based ultrasound handshake transport (Linux only, and

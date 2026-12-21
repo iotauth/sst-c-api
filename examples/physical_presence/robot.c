@@ -3,10 +3,10 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "../../physical/qr_com/qr_io.h"
 #include "../../src/c_api.h"
 #include "../../src/c_common.h"
 #include "physical_options.h"
-#include "qr_io.h"
 
 #ifdef HAVE_GGWAVE_TRANSPORT
 #include "../../physical/ultrasonic_com/ggwave_sst_handshake.h"
@@ -35,52 +35,6 @@ static int plan_grants_capability(const char* challenge, const char* role,
     for (int i = sensors + 1; i < j.t[sensors].next; i = j.t[i].next)
         if (plan_json_is(&j, i, cap)) return 1;
     return 0;
-}
-
-// Captures one frame and decodes a QR holding an entity name, writing it to
-// `out` (capacity `n`). Retries a few times, since a single frame can miss.
-// @return 0 on success, -1 on error or when the code is not an entity name.
-static int qr_scan_entity_id(char* out, size_t n) {
-    char image[256], cmd[512];
-    if (qr_temp_file("robot_qr", ".jpg", image, sizeof(image))) {
-        SST_print_error("QR scan: could not create the image file.");
-        return -1;
-    }
-    int rc = -1;
-    for (int attempt = 1; attempt <= 3 && rc < 0; ++attempt) {
-        snprintf(cmd, sizeof(cmd),
-                 "rpicam-jpeg -o '%s' -t 1500 --width 1640 --height 1232 "
-                 "--nopreview >/dev/null 2>&1",
-                 image);
-        if (system(cmd) != 0) {
-            SST_print_error("QR scan: camera capture failed (attempt %d/3).",
-                            attempt);
-            continue;
-        }
-        snprintf(cmd, sizeof(cmd), "zbarimg --quiet --raw '%s' 2>/dev/null",
-                 image);
-        FILE* p = popen(cmd, "r");
-        if (!p) break;
-        char buf[128] = {0};
-        char* got = fgets(buf, sizeof(buf), p);
-        pclose(p);
-        if (got) {
-            buf[strcspn(buf, "\r\n")] = '\0';
-            if (qr_is_entity_name(buf, n)) {
-                snprintf(out, n, "%s", buf);
-                rc = 0;
-                continue;
-            }
-            if (buf[0]) {
-                SST_print_error("QR scan: the code is not an entity name.");
-                break;
-            }
-        }
-        SST_print_log("QR scan: no code decoded (attempt %d/3); retrying.",
-                      attempt);
-    }
-    unlink(image);
-    return rc;
 }
 
 static int physical_wifi_wait_ready(SST_session_ctx_t* session,

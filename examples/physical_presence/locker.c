@@ -5,9 +5,9 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include "../../physical/qr_com/qr_io.h"
 #include "../../src/c_api.h"
 #include "physical_options.h"
-#include "qr_io.h"
 #include "temp_sensor.h"
 
 #ifdef HAVE_GGWAVE_TRANSPORT

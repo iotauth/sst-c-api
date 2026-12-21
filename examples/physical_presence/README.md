@@ -72,6 +72,5 @@ Locker only: `--uwb-anchor-dev <port>` (repeatable, in the plan's anchor order),
 | `robot.config`, `locker.config` | Their SST entity configs. Credential paths are relative to `build/`. |
 | `cooperative_check.h` | Runs the cooperative method the plan selected, on either side. |
 | `physical_options.h` | Command-line options, the local-check freshness rule, and the Wi-Fi link setup. |
-| `qr_io.h`, `qr_stream_scan.py` | QR display on the locker (`qrencode`, `fbi`) and scanning on the robot (`rpicam-vid`, `zbarimg`). |
 | `temp_sensor.h` | Reads `TEMP=<c> HUM=<%>` lines from the ESP32 over USB serial. |
 | `CMakeLists.txt` | Builds both programs and finds each adapter's dependencies. |

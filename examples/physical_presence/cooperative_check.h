@@ -11,12 +11,12 @@
 #include "../../physical/physical_com/plan_json.h"
 #include "../../physical/physical_com/rssi_check.h"
 #include "../../physical/physical_com/session_ctl.h"
+#include "../../physical/qr_com/qr_io.h"
 #include "../../physical/ultrasonic_com/ultrasonic_echo.h"
 #include "../../physical/uwb_com/uwb_locate.h"
 #include "../../physical/uwb_com/uwb_range_device.h"
 #include "../../physical/wifi_com/wifi_rssi_device.h"
 #include "../../physical/wifi_com/wifi_timing.h"
-#include "qr_io.h"
 #ifdef HAVE_BT_TRANSPORT
 #include "../../physical/bluetooth_com/ble_adv_rssi_device.h"
 #endif
@@ -94,9 +94,7 @@ typedef union {
     } ble;
     uwb_range_config uwb;
     uwb_locate_config locate;  // UWB_POSITION
-    struct {
-        unsigned timeout_ms;  // how long the robot waits for the challenge
-    } qr;
+    unsigned qr_timeout_ms;    // QR: how long the robot scans
 } cooperative_config;
 
 static const char* run_result_name(int rc) {
@@ -601,130 +599,6 @@ static int verify_uwb_position(SST_session_ctx_t* session, int initiator,
     return rc;
 }
 
-// QR-code cooperative proximity. The robot sends a fresh nonce over the
-// authenticated SST session, the locker shows it as a QR on its framebuffer,
-// and the robot scans it with its camera and accepts only when the decoded
-// payload equals the nonce. The robot then sends its verdict over the session:
-// the locker cannot observe the scan, so it takes the robot's authenticated
-// verdict as its own evidence. Unlike the timing mechanisms it enforces no
-// response deadline, so it does not by itself resist a relay that re-renders
-// the code on a distant display. The robot's observation interval runs from
-// sending the nonce to validating the scan, the locker's from receiving the
-// nonce to receiving the verdict.
-#define PHYS_QR_PREFIX {'Q', 'R', 'C'}
-#define PHYS_QR_VERDICT_PREFIX {'Q', 'R', 'V'}
-#define PHYS_QR_HEX_LEN 16  // 8 random bytes, hex-encoded
-#ifndef QR_STREAM_SCAN      // set by CMakeLists.txt
-#define QR_STREAM_SCAN "../qr_stream_scan.py"
-#endif
-// How much longer than the scan timeout the locker waits for the verdict:
-// the robot's camera start-up and shutdown.
-#define PHYS_QR_VERDICT_SLACK_MS 10000
-static int verify_qr(SST_session_ctx_t* session, int initiator,
-                     const cooperative_config* c, physical_evidence* ev) {
-    static const unsigned char prefix[] = PHYS_QR_PREFIX;
-    static const unsigned char verdict_prefix[] = PHYS_QR_VERDICT_PREFIX;
-    unsigned char verdict[sizeof(verdict_prefix) + 1];
-    unsigned timeout_ms = c->qr.timeout_ms;
-    if (session->sock < 0) {
-        SST_print_error("QR: needs the TCP SST session; use --comm_type tcp.");
-        return -1;
-    }
-    if (!initiator) {
-        // Locker (responder): receive the robot's fresh nonce, display it as
-        // a QR, and wait for the robot's verdict.
-        session_ctl_timeout saved;
-        if (session_ctl_timeout_set(session->sock, timeout_ms, &saved))
-            return -1;
-        unsigned char msg[sizeof(prefix) + PHYS_QR_HEX_LEN];
-        int rc = session_ctl_recv(session, prefix, sizeof(prefix), msg,
-                                  sizeof(msg), "qr nonce");
-        session_ctl_timeout_restore(session->sock, &saved);
-        if (rc) {
-            SST_print_error("QR: no nonce from the robot.");
-            return -1;
-        }
-        char hex[PHYS_QR_HEX_LEN + 1];
-        memcpy(hex, msg + sizeof(prefix), PHYS_QR_HEX_LEN);
-        hex[PHYS_QR_HEX_LEN] = '\0';
-        uint64_t t0 = 0, t1 = 0;
-        freshness_now_us(&t0);
-        if (qr_display_entity_id(hex)) {
-            SST_print_error("QR: failed to display the nonce.");
-            return -1;
-        }
-        SST_print_log("QR: displayed robot nonce %s", hex);
-        if (session_ctl_timeout_set(
-                session->sock, timeout_ms + PHYS_QR_VERDICT_SLACK_MS, &saved))
-            return -1;
-        rc = session_ctl_recv(session, verdict_prefix, sizeof(verdict_prefix),
-                              verdict, sizeof(verdict), "qr verdict");
-        session_ctl_timeout_restore(session->sock, &saved);
-        freshness_now_us(&t1);
-        if (rc || verdict[sizeof(verdict_prefix)] > 1) {
-            SST_print_error("QR: no valid verdict from the robot.");
-            return -1;
-        }
-        int pass = verdict[sizeof(verdict_prefix)];
-        SST_print_log("QR: robot reported %s", pass ? "PASS" : "FAIL");
-        set_evidence(ev, pass, t0, t1);
-        return pass;
-    }
-    // Robot (initiator): generate a fresh nonce, send it to the locker, then
-    // wait until that exact code appears on the display in front of the
-    // camera.
-    unsigned char rnd[PHYS_QR_HEX_LEN / 2];
-    FILE* u = fopen("/dev/urandom", "rb");
-    if (!u || fread(rnd, 1, sizeof(rnd), u) != sizeof(rnd)) {
-        if (u) fclose(u);
-        SST_print_error("QR: could not read /dev/urandom.");
-        return -1;
-    }
-    fclose(u);
-    char expected[PHYS_QR_HEX_LEN + 1];
-    for (unsigned i = 0; i < sizeof(rnd); ++i)
-        snprintf(expected + i * 2, 3, "%02x", rnd[i]);
-    unsigned char msg[sizeof(prefix) + PHYS_QR_HEX_LEN];
-    memcpy(msg, prefix, sizeof(prefix));
-    memcpy(msg + sizeof(prefix), expected, PHYS_QR_HEX_LEN);
-    uint64_t t0 = 0, t1 = 0;
-    freshness_now_us(&t0);
-    if (session_ctl_send(session, msg, sizeof(msg))) {
-        SST_print_error("QR: failed to send the session nonce.");
-        return -1;
-    }
-    char scanned[128] = {0};
-    // qr_stream_scan.py keeps one camera stream running and decodes its
-    // frames until the code equals the nonce or the plan's timeout expires,
-    // so the camera does not restart for each attempt.
-    char cmd[512];
-    int len = snprintf(cmd, sizeof(cmd), "python3 '%s' %s %u 2>/dev/null",
-                       QR_STREAM_SCAN, expected, timeout_ms);
-    int match = 0, scan_rc = -1;
-    FILE* sp = len > 0 && (size_t)len < sizeof(cmd) ? popen(cmd, "r") : NULL;
-    if (sp) {
-        size_t got = fread(scanned, 1, sizeof(scanned) - 1, sp);
-        scanned[got] = '\0';
-        while (got && (scanned[got - 1] == '\n' || scanned[got - 1] == '\r' ||
-                       scanned[got - 1] == ' '))
-            scanned[--got] = '\0';
-        int rc = pclose(sp);
-        scan_rc = got > 0 ? 0 : -1;
-        match = (rc == 0) && !strcmp(scanned, expected);
-    }
-    freshness_now_us(&t1);
-    SST_print_log("QR: expected=%s scanned=%s match=%d", expected,
-                  scan_rc == 0 ? scanned : "(none)", match);
-    set_evidence(ev, match ? 1 : 0, t0, t1);
-    memcpy(verdict, verdict_prefix, sizeof(verdict_prefix));
-    verdict[sizeof(verdict_prefix)] = match ? 1 : 0;
-    if (session_ctl_send(session, verdict, sizeof(verdict))) {
-        SST_print_error("QR: failed to send the verdict to the locker.");
-        return -1;
-    }
-    return match ? 1 : 0;
-}
-
 // Every cooperative method an endpoint can run: the physical requirement it
 // verifies (e.g. "PROXIMITY"), its method id, how to read its settings from the
 // plan (1 selected, 0 absent/DUMMY, -1 malformed or another method of the same
@@ -771,17 +645,7 @@ static int select_uwb_position(const char* plan, cooperative_config* c) {
     return uwb_locate_plan_config(plan, &c->locate);
 }
 static int select_qr(const char* plan, cooperative_config* c) {
-    plan_json j;
-    int params;
-    int rc = plan_check(plan, "PROXIMITY", "QR", "MUTUAL", &j, &params);
-    if (rc != 1) return rc;
-    long timeout = 20000;  // default if the plan omits timeout_ms
-    int field = plan_json_field(&j, params, "timeout_ms");
-    if (params < -1 || (params >= 0 && j.t[params].type != '{') ||
-        (field != -1 && plan_json_int(&j, field, 1, 120000, &timeout)))
-        return -1;
-    c->qr.timeout_ms = (unsigned)timeout;
-    return 1;
+    return qr_plan_config(plan, &c->qr_timeout_ms);
 }
 static int run_ir(SST_session_ctx_t* s, int initiator,
                   const cooperative_options* o, const cooperative_config* c,
@@ -833,7 +697,7 @@ static int run_qr(SST_session_ctx_t* s, int initiator,
                   const cooperative_options* o, const cooperative_config* c,
                   physical_evidence* ev) {
     (void)o;
-    return verify_qr(s, initiator, c, ev);
+    return qr_proximity_run(s, initiator, c->qr_timeout_ms, ev);
 }
 
 // Candidate methods grouped by physical requirement. Methods of the same
