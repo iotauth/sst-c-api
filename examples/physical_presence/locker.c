@@ -301,7 +301,7 @@ int main(int argc, char* argv[]) {
     }
 
     int co_passed =
-        verify_cooperative(session_ctx, 0, &opts.co, &open_evidence);
+        cooperative_check_run(session_ctx, 0, &opts.co, &open_evidence);
     physical_wifi_measure_cleanup(&opts);
     physical_ble_measure_cleanup(&opts);
     if (!co_passed) {

@@ -5,11 +5,15 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "../../physical/bluetooth_com/ble_timing.h"
+#include "../../physical/bluetooth_com/bt_link.h"
+#include "../../physical/physical_com/cooperative_check.h"
 #include "../../physical/physical_com/freshness.h"
 #include "../../physical/physical_com/plan_json.h"
+#include "../../physical/physical_com/rssi_check.h"
 #include "../../physical/physical_com/session_ctl.h"
+#include "../../physical/wifi_com/wifi_rssi_device.h"
 #include "../../src/c_common.h"
-#include "cooperative_check.h"
 #ifdef HAVE_LIFI_TRANSPORT
 #include "../../physical/lifi_com/lifi_sst_handshake.h"
 #endif
@@ -35,7 +39,8 @@ typedef struct {
     int scan_qr;  // robot
     int show_qr;  // locker
     // Locker-side target-local temperature check: serial device of the ESP32
-    // thermometer that streams "TEMP=<c>" (see temp_sensor.h).
+    // thermometer that streams "TEMP=<c>" (see
+    // physical/temp_sensor_com/temp_sensor.h).
     const char* temp_dev;
     // Everything the cooperative checks need; the caller fills in
     // local_name and expected_peer once it knows them.

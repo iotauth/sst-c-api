@@ -286,7 +286,8 @@ static bool execute_check(const char* challenge, const char* check_id) {
 }
 
 // The locker to target when its ID is not scanned from its QR code (--scan-qr
-// off, Camera not granted by Auth, or the scan failed; see qr_io.h).
+// off, Camera not granted by Auth, or the scan failed; see
+// physical/qr_com/qr_io.h).
 static const char* const DEFAULT_LOCKER_ID = "net1.locker1";
 
 int main(int argc, char* argv[]) {
@@ -463,7 +464,7 @@ int main(int argc, char* argv[]) {
     }
 
     int co_passed =
-        verify_cooperative(session_ctx, 1, &opts.co, &retrieve_evidence);
+        cooperative_check_run(session_ctx, 1, &opts.co, &retrieve_evidence);
     physical_wifi_measure_cleanup(&opts);
     physical_ble_measure_cleanup(&opts);
     if (!co_passed) {

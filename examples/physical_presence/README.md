@@ -70,6 +70,5 @@ Locker only: `--uwb-anchor-dev <port>` (repeatable, in the plan's anchor order),
 |---|---|
 | `robot.c`, `locker.c` | The two programs. |
 | `robot.config`, `locker.config` | Their SST entity configs. Credential paths are relative to `build/`. |
-| `cooperative_check.h` | Runs the cooperative method the plan selected, on either side. |
-| `physical_options.h` | Command-line options, the local-check freshness rule, and the Wi-Fi link setup. |
+| `physical_options.h` | The command-line options shared by both programs, the measurement-link helpers they use, and the action gate call. |
 | `CMakeLists.txt` | Builds both programs and finds each adapter's dependencies. |

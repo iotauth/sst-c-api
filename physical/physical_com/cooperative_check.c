@@ -1,77 +1,39 @@
-#ifndef PHYSICAL_PRESENCE_COOPERATIVE_CHECK_H
-#define PHYSICAL_PRESENCE_COOPERATIVE_CHECK_H
+// Runs the cooperative check each plan requirement selects. See
+// cooperative_check.h.
+#include "cooperative_check.h"
+
 #include <string.h>
 
-#include "../../physical/ambient_audio_com/ambient_audio.h"
-#include "../../physical/bluetooth_com/ble_adv_rssi.h"
-#include "../../physical/bluetooth_com/ble_timing.h"
-#include "../../physical/bluetooth_com/bt_link.h"
-#include "../../physical/physical_com/freshness.h"
-#include "../../physical/physical_com/hk.h"
-#include "../../physical/physical_com/plan_json.h"
-#include "../../physical/physical_com/rssi_check.h"
-#include "../../physical/physical_com/session_ctl.h"
-#include "../../physical/qr_com/qr_io.h"
-#include "../../physical/ultrasonic_com/ultrasonic_echo.h"
-#include "../../physical/uwb_com/uwb_locate.h"
-#include "../../physical/uwb_com/uwb_range_device.h"
-#include "../../physical/wifi_com/wifi_rssi_device.h"
-#include "../../physical/wifi_com/wifi_timing.h"
+#include "../ambient_audio_com/ambient_audio.h"
+#include "../bluetooth_com/ble_adv_rssi.h"
+#include "../bluetooth_com/ble_timing.h"
+#include "../bluetooth_com/bt_link.h"
+#include "../qr_com/qr_io.h"
+#include "../ultrasonic_com/ultrasonic_echo.h"
+#include "../uwb_com/uwb_locate.h"
+#include "../uwb_com/uwb_range_device.h"
+#include "../wifi_com/wifi_rssi_device.h"
+#include "../wifi_com/wifi_timing.h"
+#include "freshness.h"
+#include "hk.h"
+#include "plan_json.h"
+#include "rssi_check.h"
+#include "session_ctl.h"
 #ifdef HAVE_BT_TRANSPORT
-#include "../../physical/bluetooth_com/ble_adv_rssi_device.h"
+#include "../bluetooth_com/ble_adv_rssi_device.h"
 #endif
 #ifdef HAVE_IR_TRANSPORT
-#include "../../physical/ir_com/ir_sst_handshake.h"
+#include "../ir_com/ir_sst_handshake.h"
 #endif
 #ifdef HAVE_LIFI_TRANSPORT
-#include "../../physical/lifi_com/lifi_sst_handshake.h"
+#include "../lifi_com/lifi_sst_handshake.h"
 #endif
 #ifdef HAVE_GGWAVE_TRANSPORT
-#include "../../physical/ultrasonic_com/ultrasonic_echo_device.h"
+#include "../ultrasonic_com/ultrasonic_echo_device.h"
 #endif
 #ifdef HAVE_AMBIENT_AUDIO
-#include "../../physical/ambient_audio_com/ambient_audio_device.h"
+#include "../ambient_audio_com/ambient_audio_device.h"
 #endif
-
-typedef struct {
-    // NULL or a method id ("IR", "LIFI", "ULTRASOUND", "AMBIENT_AUDIO",
-    // "BLE_RSSI", "WIFI_RSSI", "UWB", "UWB_POSITION", "QR"): when set,
-    // verify_cooperative fails unless Auth's plan selected it (DUMMY never
-    // counts), and the run then stops, so a stale catalog cannot make an
-    // intended hardware test appear successful. Never overrides Auth.
-    const char* require_method;
-    // ALSA devices: the ultrasound echo uses both, ambient audio the mic.
-    const char* mic_device;
-    const char* spk_device;
-    const char* local_name;     // this entity's own name
-    const char* expected_peer;  // initiator: the target it asked Auth for
-    const char* uwb_device;     // UWB board's serial port, NULL: auto
-    // UWB_POSITION only: the target's anchor boards, one serial port each, in
-    // the same order as the plan's anchor coordinates. The requester uses just
-    // uwb_device (its single tag).
-    const char* uwb_anchor_devices[UWB_LOCATE_MAX_ANCHORS];
-    int uwb_anchor_count;
-    const char* wifi_iface;  // the Wi-Fi dongle's direct link
-    // WIFI_RSSI only, set at run time (not from the plan): the measurement
-    // Wi-Fi link's socket, separate from the handshake transport. The caller
-    // brings the link up and establishes it (locker accepts, robot connects)
-    // before the check. < 0 means no measurement link was set up.
-    int wifi_measure_sock;
-    // BLE_RSSI with the plan's response-time check (rssi_check.h, "timing"):
-    // the local settings of its separate BLE LE L2CAP measurement link.
-    unsigned ble_timing_psm;  // LE L2CAP PSM for the measurement link
-    unsigned
-        ble_timing_interval_units;  // requested conn interval, 1.25 ms units
-    // BLE_RSSI only, set at run time (not from the plan): the BLE L2CAP
-    // measurement link's socket, separate from the handshake/control transport.
-    // The caller establishes it (locker accepts/advertises, robot connects to
-    // the locker's bdaddr) before the check. < 0 means none was set up. The BLE
-    // link being established is NOT by itself proximity or peer authentication;
-    // only the authenticated timing exchange over it counts.
-    int ble_measure_sock;
-    uint16_t
-        ble_timing_negotiated_units;  // negotiated conn interval; 0 unknown
-} cooperative_options;
 
 // One cooperative method's settings, as read from Auth's plan.
 typedef union {
@@ -773,15 +735,9 @@ static int verify_requirement(SST_session_ctx_t* session, int initiator,
     return rc == 1 ? 1 : -1;
 }
 
-// Called after handshake for every transport; Auth's verificationPlan decides
-// which cooperative requirements run. Each present requirement is executed in
-// COOPERATIVE_REQUIREMENTS order and recorded under its own id; a requirement
-// is never substituted by another. The action gate separately enforces which of
-// these this action requires and their freshness.
-// @return 1 when every cooperative requirement that ran passed, 0 otherwise.
-static int verify_cooperative(SST_session_ctx_t* session, int initiator,
-                              const cooperative_options* opts,
-                              action_evidence* evidence) {
+int cooperative_check_run(SST_session_ctx_t* session, int initiator,
+                          const cooperative_options* opts,
+                          action_evidence* evidence) {
     int all_passed = 1, require_met = opts->require_method == NULL;
     for (size_t r = 0; r < sizeof(COOPERATIVE_REQUIREMENTS) /
                                sizeof(*COOPERATIVE_REQUIREMENTS);
@@ -800,4 +756,3 @@ static int verify_cooperative(SST_session_ctx_t* session, int initiator,
     }
     return all_passed;
 }
-#endif  // PHYSICAL_PRESENCE_COOPERATIVE_CHECK_H

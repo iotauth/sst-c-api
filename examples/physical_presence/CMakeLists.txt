@@ -23,7 +23,8 @@ foreach(target robot locker)
                                    ../../physical/wifi_com/wifi_rssi_device.c
                                    ../../physical/wifi_com/wifi_timing.c
                                    ../../physical/qr_com/qr_io.c
-                                   ../../physical/temp_sensor_com/temp_sensor.c)
+                                   ../../physical/temp_sensor_com/temp_sensor.c
+                                   ../../physical/physical_com/cooperative_check.c)
   target_link_libraries(${target} Threads::Threads)
   # The QR stream scanner, run by absolute path from any working directory.
   target_compile_definitions(${target} PRIVATE

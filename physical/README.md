@@ -9,7 +9,13 @@ cmake -S . -B build -DSST_BUILD_PHYSICAL=ON   # from the sst-c-api root
 cmake --build build && (cd build && ctest)
 ```
 
-This builds the static library `sst-physical`, which holds the plan reader, the action gate and each method's protocol logic, together with its unit tests. The exception is the optional response timing of `WIFI_RSSI` and `BLE_RSSI` (`wifi_com/wifi_timing.c`, `bluetooth_com/ble_timing.c`): only `examples/physical_presence` compiles it, and it has no unit tests. Code that touches devices (GPIO, sound cards, Bluetooth, serial ports, Wi-Fi) is not part of the library. `examples/physical_presence` (the `robot` and `locker` programs) compiles each device adapter when that adapter's dependencies are found, and turns `SST_BUILD_PHYSICAL` on itself.
+This builds the static library `sst-physical`, which holds the plan reader, the action gate and each method's protocol logic, together with its unit tests. The exceptions, which only `examples/physical_presence` compiles and which have no unit tests, are:
+
+- the optional response timing of `WIFI_RSSI` and `BLE_RSSI` (`wifi_com/wifi_timing.c`, `bluetooth_com/ble_timing.c`);
+- the QR and ESP32 checks (`qr_com/`, `temp_sensor_com/`), which run command-line tools or read a serial port;
+- `physical_com/cooperative_check.c`, which runs the method Auth selected with the device adapters the build has.
+
+Code that touches devices (GPIO, sound cards, Bluetooth, serial ports, Wi-Fi) is not part of the library. `examples/physical_presence` (the `robot` and `locker` programs) compiles each device adapter when that adapter's dependencies are found, and turns `SST_BUILD_PHYSICAL` on itself.
 
 To check what is installed on a machine, run:
 
@@ -24,7 +30,7 @@ See [Checking an installation](#checking-an-installation).
 
 | Directory | Plan check → method | What it does | Hardware |
 |---|---|---|---|
-| `physical_com/` | all | Plan reader (`plan_json`), action gate (`freshness`), mutual HK rapid-bit exchange shared by IR and LiFi (`hk`), mutual RSSI check (`rssi_check`), control messages over the SST session (`session_ctl`) | none |
+| `physical_com/` | all | Plan reader (`plan_json`), action gate (`freshness`), the runner for the selected cooperative method (`cooperative_check`), mutual HK rapid-bit exchange shared by IR and LiFi (`hk`), mutual RSSI check (`rssi_check`), control messages over the SST session (`session_ctl`) | none |
 | `ir_com/` | `PROXIMITY` → `IR` | IR link (38 kHz) for the HK exchange, and an SST handshake transport (`--comm_type ir`) | IR LED + IR receiver on each side; Raspberry Pi 4 or earlier |
 | `lifi_com/` | `PROXIMITY` → `LIFI` | Visible-light link for the HK exchange, and an SST handshake transport (`--comm_type lifi`) | LED + TEMT6000 sensor on each side; Raspberry Pi 4 or earlier |
 | `ultrasonic_com/` | `PROXIMITY` → `ULTRASOUND` | Keyed ultrasound echo with a response deadline, and an SST handshake over ggwave (`--comm_type ultrasound`) | microphone + speaker on each side |
