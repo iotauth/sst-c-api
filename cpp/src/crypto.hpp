@@ -174,8 +174,6 @@ class Crypto {
     // ---- Expected length helpers ----
     // Use these to size the caller-provided buffers for the symmetric routines
     // below (e.g. to allocate a stack std::array of the right size).
-    // In these helpers and the symmetric routines, iv_size is the IV size for
-    // CBC and CTR. AES-128-GCM always uses a 12-byte IV (AES_128_GCM_IV_SIZE).
 
     // Returns the expected total length of an encrypted buffer
     // (IV + ciphertext + optional HMAC) for the given mode.

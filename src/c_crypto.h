@@ -21,8 +21,6 @@
 #define AES_128_IV_SIZE 16
 #define AES_128_CBC_IV_SIZE 16
 #define AES_128_CTR_IV_SIZE 16
-// AES-128-GCM messages always use a 12-byte IV, whatever iv_size the
-// functions below are given.
 #define AES_128_GCM_IV_SIZE 12
 #define AES_GCM_TAG_SIZE 12
 #define ABS_VALIDITY_SIZE 6
