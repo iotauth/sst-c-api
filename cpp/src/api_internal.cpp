@@ -242,7 +242,8 @@ int symmetric_encrypt_authenticate(const unsigned char* buf,
 bool check_encrypted_length(unsigned int buf_length, unsigned int mac_key_size,
                             AES_encryption_mode_t enc_mode,
                             hmac_mode_t hmac_mode) {
-    unsigned int overhead = AES_128_CBC_IV_SIZE;
+    unsigned int overhead =
+        enc_mode == AES_128_GCM ? AES_128_GCM_IV_SIZE : AES_128_CBC_IV_SIZE;
     if (hmac_mode == USE_HMAC) {
         overhead += mac_key_size;
     }
