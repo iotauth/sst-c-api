@@ -341,6 +341,13 @@ int decrypt_AES(const unsigned char* encrypted, unsigned int encrypted_length,
     return 0;
 }
 
+// The size of the IV field that starts an encrypted message. AES-128-GCM uses
+// a 12-byte nonce, so its field is 12 bytes. CBC and CTR use iv_size (16).
+static unsigned int get_iv_field_size(unsigned int iv_size,
+                                      AES_encryption_mode_t enc_mode) {
+    return enc_mode == AES_128_GCM ? AES_128_GCM_IV_SIZE : iv_size;
+}
+
 unsigned int get_expected_encrypted_total_length(unsigned int buf_length,
                                                  unsigned int iv_size,
                                                  unsigned int mac_key_size,
@@ -360,10 +367,11 @@ unsigned int get_expected_encrypted_total_length(unsigned int buf_length,
             AES_GCM_TAG_SIZE;  // GCM_TAG //TODO: Check. Tag size default is 12.
     }
     if (hmac_mode == USE_HMAC) {
-        encrypted_total_length =
-            iv_size + encrypted_total_length + mac_key_size;
+        encrypted_total_length = get_iv_field_size(iv_size, enc_mode) +
+                                 encrypted_total_length + mac_key_size;
     } else {
-        encrypted_total_length = iv_size + encrypted_total_length;
+        encrypted_total_length =
+            get_iv_field_size(iv_size, enc_mode) + encrypted_total_length;
     }
     return encrypted_total_length;
 }
@@ -375,10 +383,12 @@ static int get_symmetric_encrypt_authenticate_buffer(
     unsigned int iv_size, AES_encryption_mode_t enc_mode, hmac_mode_t hmac_mode,
     unsigned int expected_encrypted_total_length, unsigned char* ret,
     unsigned int* ret_length) {
+    const unsigned int iv_field_size = get_iv_field_size(iv_size, enc_mode);
     // The return of encrypt_AES will look like this.
-    // ret = IV (16) + encrypted(IV+buf) + (optional) HMAC(IV + encrypted) (32)
+    // ret = IV (16, or 12 for GCM) + encrypted(buf) + (optional)
+    // HMAC(IV + encrypted) (32)
     // First attach IV.
-    if (generate_nonce(iv_size, ret) < 0) {
+    if (generate_nonce(iv_field_size, ret) < 0) {
         SST_print_error("Failed generate_nonce().");
         return -1;
     }
@@ -386,11 +396,11 @@ static int get_symmetric_encrypt_authenticate_buffer(
     // Attach encrypted buffer
     if (cipher_key_size == AES_128_KEY_SIZE_IN_BYTES) {
         if (encrypt_AES(buf, buf_length, cipher_key, ret, enc_mode,
-                        ret + iv_size, &total_length) < 0) {
+                        ret + iv_field_size, &total_length) < 0) {
             SST_print_error("AES encryption failed!");
             return -1;
         }
-        total_length += iv_size;
+        total_length += iv_field_size;
     }
     // Add other ciphers in future.
     else {
@@ -423,7 +433,8 @@ unsigned int get_expected_decrypted_maximum_length(
     AES_encryption_mode_t enc_mode, hmac_mode_t hmac_mode) {
     unsigned int decrypted_maximum_length;
     // First remove the IV length attached on front.
-    decrypted_maximum_length = buf_length - iv_size;
+    decrypted_maximum_length =
+        buf_length - get_iv_field_size(iv_size, enc_mode);
     if (hmac_mode == USE_HMAC) {
         decrypted_maximum_length -= mac_key_size;
     } else {
@@ -446,23 +457,27 @@ static int get_symmetric_decrypt_authenticate_buffer(
     unsigned int iv_size, AES_encryption_mode_t enc_mode, hmac_mode_t hmac_mode,
     unsigned int expected_decrypted_total_length, unsigned char* ret,
     unsigned int* ret_length) {
+    const unsigned int iv_field_size = get_iv_field_size(iv_size, enc_mode);
     // The encrypted buffer is composed like below.
-    // encrypted = iv (16) + encrypted (plaintext) + HMAC (IV + encrypted)(32)
-    unsigned int encrypted_length = buf_length - iv_size;
+    // encrypted = iv (16, or 12 for GCM) + encrypted (plaintext) +
+    // HMAC (IV + encrypted)(32)
+    unsigned int encrypted_length = buf_length - iv_field_size;
     if (hmac_mode == USE_HMAC) {
         unsigned char reproduced_tag[mac_key_size];
         encrypted_length -= mac_key_size;
         if (mac_key_size == MAC_KEY_SHA256_SIZE) {
             HMAC(EVP_sha256(), mac_key, mac_key_size, buf,
-                 iv_size + encrypted_length, reproduced_tag, &mac_key_size);
+                 iv_field_size + encrypted_length, reproduced_tag,
+                 &mac_key_size);
         } else {
             SST_print_error("HMAC_key_size is not supported.");
             return -1;
         }
-        if (memcmp(reproduced_tag, buf + iv_size + encrypted_length,
+        if (memcmp(reproduced_tag, buf + iv_field_size + encrypted_length,
                    mac_key_size) != 0) {
             SST_print_debug("Received tag: ");
-            print_buf_debug(buf + iv_size + encrypted_length, mac_key_size);
+            print_buf_debug(buf + iv_field_size + encrypted_length,
+                            mac_key_size);
             SST_print_debug("Hmac tag: ");
             print_buf_debug(reproduced_tag, mac_key_size);
             return -1;
@@ -471,7 +486,7 @@ static int get_symmetric_decrypt_authenticate_buffer(
         }
     }
     if (cipher_key_size == AES_128_KEY_SIZE_IN_BYTES) {
-        if (decrypt_AES(buf + iv_size, encrypted_length, cipher_key, buf,
+        if (decrypt_AES(buf + iv_field_size, encrypted_length, cipher_key, buf,
                         enc_mode, ret, ret_length) < 0) {
             SST_print_error("AES_CBC_128_decrypt failed!");
             return -1;

@@ -131,6 +131,12 @@ void symmetric_encrypt_decrypt_authenticate_common(
         sst::AES_128_KEY_SIZE_IN_BYTES, sst::AES_128_IV_SIZE, enc_mode,
         hmac_mode, encrypted.data(), &encrypted_length);
     CHECK(s == 0);
+    // AES-128-GCM has a 12-byte IV field and a 12-byte tag.
+    CHECK(enc_mode != sst::AES_128_GCM ||
+          encrypted_length ==
+              sst::AES_128_GCM_IV_SIZE + plaintext.size() +
+                  sst::AES_GCM_TAG_SIZE +
+                  (hmac_mode == sst::USE_HMAC ? sst::MAC_KEY_SHA256_SIZE : 0));
     std::printf("Cipher Length: %u, Cipher Text:", encrypted_length);
     print_buf(encrypted.data(), encrypted_length);
 
