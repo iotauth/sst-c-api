@@ -107,3 +107,10 @@ add_executable(udp_server_cleanup_test tests/udp_server_cleanup_test.c)
 target_link_libraries(udp_server_cleanup_test PRIVATE sst-c-api)
 add_test(NAME udp_server_cleanup_test COMMAND udp_server_cleanup_test)
 set_tests_properties(udp_server_cleanup_test PROPERTIES TIMEOUT 15)
+
+# Physical-context checks (physical/): off by default, so the core library and
+# its users build without them. examples/physical_presence turns this on.
+option(SST_BUILD_PHYSICAL "Build the physical-context library and its tests" OFF)
+if(SST_BUILD_PHYSICAL)
+  add_subdirectory(physical)
+endif()

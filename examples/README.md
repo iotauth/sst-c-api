@@ -113,5 +113,19 @@ For compilation steps, and detailed instructions for each scenario, see:
 
 ---
 
+## 5. Physical Presence Example
+
+A robot and a locker that use Auth's verification plans (needs `-DSST_BUILD_PHYSICAL=ON`, which the example turns on itself):
+
+- Auth attaches a plan to each session key, naming the physical checks an action needs and the method selected for each.
+- The robot checks with its camera that no person is near before gripping, then gets a key for the locker.
+- The two run the plan's cooperative check (for example `PROXIMITY` by IR) over the SST session, and each side acts only with fresh, passing evidence.
+
+For compilation and run instructions, see:
+
+- [`physical_presence/README.md`](./physical_presence/README.md)
+
+---
+
 Each of these examples is designed to be run together with the Java Auth server in `$SST_ROOT/auth/auth-server/`. 
 For deeper background on the architecture and example setups, refer to the corresponding `README.md` files in the main SST (`iotauth`) repository as well.

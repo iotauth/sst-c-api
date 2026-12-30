@@ -1,0 +1,291 @@
+#ifndef PHYSICAL_PRESENCE_OPTIONS_H
+#define PHYSICAL_PRESENCE_OPTIONS_H
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "../../physical/bluetooth_com/ble_timing.h"
+#include "../../physical/bluetooth_com/bt_link.h"
+#include "../../physical/physical_com/cooperative_check.h"
+#include "../../physical/physical_com/freshness.h"
+#include "../../physical/physical_com/plan_json.h"
+#include "../../physical/physical_com/rssi_check.h"
+#include "../../physical/physical_com/session_ctl.h"
+#include "../../physical/wifi_com/wifi_rssi_device.h"
+#include "../../src/c_common.h"
+#ifdef HAVE_LIFI_TRANSPORT
+#include "../../physical/lifi_com/lifi_sst_handshake.h"
+#endif
+
+// Command line shared by robot and locker.
+typedef struct {
+    const char* config_path;
+    const char* comm_type;  // tcp, ir, lifi, ultrasound or bluetooth
+    const char* bt_peer;    // robot: the Locker's public LE address
+    // robot: the Locker's address on the measurement Wi-Fi link
+    const char* wifi_peer;
+    // The measurement Wi-Fi link, used by the WIFI_RSSI proximity check and
+    // independent of --comm_type. When wifi_link_script is set, the endpoint
+    // brings the dongle link up itself (locker=AP, robot=station) and runs the
+    // proximity check over a dedicated socket on it.
+    const char* wifi_link_script;  // path to wifi_com/wifi_link.sh, NULL = off
+    int wifi_link_minutes;         // link auto-down timer, passed to the script
+    int wifi_measure_port;         // measurement socket port on the link
+    int lifi_tx_gpio, lifi_rx_gpio, lifi_led_active_low;
+    // QR robot--locker discovery: the robot scans the locker's QR with its
+    // camera (only if Auth's plan grants it "Camera"); the locker shows its own
+    // ID as a QR on the framebuffer.
+    int scan_qr;  // robot
+    int show_qr;  // locker
+    // Locker-side target-local temperature check: serial device of the ESP32
+    // thermometer that streams "TEMP=<c>" (see
+    // physical/temp_sensor_com/temp_sensor.h).
+    const char* temp_dev;
+    // Everything the cooperative checks need; the caller fills in
+    // local_name and expected_peer once it knows them.
+    cooperative_options co;
+} physical_options;
+
+static void physical_options_usage(const char* program, int robot) {
+    SST_print_error_exit(
+        "Usage: %s <config_file_path> "
+        "[--comm_type tcp|ir|lifi|ultrasound|bluetooth] "
+        "[--mic <alsa_device>] [--spk <alsa_device>] %s"
+        "[--require-ir-hk | --require-lifi-hk | --require-ultrasound-echo "
+        "| --require-ambient-audio | --require-ble-rssi | --require-wifi-rssi "
+        "| --require-uwb | --require-uwb-position | --require-qr] "
+        "[--uwb-dev <serial_port>] "
+        "[--wifi-iface <iface>] [--wifi-link-script <path>] "
+        "[--wifi-link-minutes <n>] [--wifi-measure-port <port>] "
+        "[--ble-timing-psm <psm>] [--ble-timing-interval-units <n>] "
+        "[--lifi-tx-gpio N] [--lifi-rx-gpio N] [--lifi-led-active-low]",
+        program,
+        robot ? "[--bt-peer <bdaddr>] [--wifi-peer <ip>] [--scan-qr] "
+              : "[--uwb-anchor-dev <serial_port> (repeatable)] "
+                "[--temp-dev <serial_port>] [--show-qr] ");
+}
+
+// Parses argv and applies the LiFi wiring, which both the LiFi handshake and a
+// LiFi HK check use. An unknown option, or one missing its value, prints the
+// usage and exits.
+static void physical_options_parse(int argc, char* argv[], int robot,
+                                   physical_options* o) {
+    static const struct {
+        const char* flag;
+        const char* method;
+    } require_flags[] = {{"--require-ir-hk", "IR"},
+                         {"--require-lifi-hk", "LIFI"},
+                         {"--require-ultrasound-echo", "ULTRASOUND"},
+                         {"--require-ambient-audio", "AMBIENT_AUDIO"},
+                         {"--require-ble-rssi", "BLE_RSSI"},
+                         {"--require-wifi-rssi", "WIFI_RSSI"},
+                         {"--require-uwb", "UWB"},
+                         {"--require-uwb-position", "UWB_POSITION"},
+                         {"--require-qr", "QR"}};
+    memset(o, 0, sizeof(*o));
+    o->comm_type = "tcp";
+    o->lifi_tx_gpio = 23;
+    o->lifi_rx_gpio = 22;
+    o->co.mic_device = "plughw:1,0";
+    o->co.spk_device = "plughw:2,0";
+    o->co.wifi_iface = "wlan1";
+    o->co.wifi_measure_sock = -1;
+    o->co.ble_timing_psm = BT_LINK_DEFAULT_PSM;
+    o->co.ble_timing_interval_units = 6;  // 6 * 1.25 ms = 7.5 ms (requested)
+    o->co.ble_measure_sock = -1;
+    o->co.ble_timing_negotiated_units = 0;
+    o->temp_dev = "/dev/ttyUSB0";
+    o->wifi_peer = "192.168.77.1";
+    o->wifi_link_script = NULL;
+    o->wifi_link_minutes = 15;
+    o->wifi_measure_port = 21101;
+    if (argc < 2) physical_options_usage(argv[0], robot);
+    o->config_path = argv[1];
+    for (int i = 2; i < argc; i++) {
+        const char* a = argv[i];
+        int known = 0;
+        for (size_t k = 0; k < sizeof(require_flags) / sizeof(*require_flags);
+             ++k) {
+            if (!strcmp(a, require_flags[k].flag)) {
+                o->co.require_method = require_flags[k].method;
+                known = 1;
+            }
+        }
+        if (!strcmp(a, "--lifi-led-active-low")) {
+            o->lifi_led_active_low = 1;
+            known = 1;
+        }
+        if (robot && !strcmp(a, "--scan-qr")) {
+            o->scan_qr = 1;
+            known = 1;
+        }
+        if (!robot && !strcmp(a, "--show-qr")) {
+            o->show_qr = 1;
+            known = 1;
+        }
+        if (known) continue;
+        // Every other option takes a value.
+        const char* v = i + 1 < argc ? argv[++i] : NULL;
+        if (!v) physical_options_usage(argv[0], robot);
+        if (!strcmp(a, "--comm_type"))
+            o->comm_type = v;
+        else if (!strcmp(a, "--mic"))
+            o->co.mic_device = v;
+        else if (!strcmp(a, "--spk"))
+            o->co.spk_device = v;
+        else if (!strcmp(a, "--uwb-dev"))
+            o->co.uwb_device = v;
+        else if (!robot && !strcmp(a, "--uwb-anchor-dev")) {
+            // Repeatable: one anchor serial port per use, in the plan's
+            // anchor-coordinate order.
+            if (o->co.uwb_anchor_count == UWB_LOCATE_MAX_ANCHORS)
+                SST_print_error_exit("At most %d --uwb-anchor-dev.",
+                                     UWB_LOCATE_MAX_ANCHORS);
+            o->co.uwb_anchor_devices[o->co.uwb_anchor_count++] = v;
+        } else if (!robot && !strcmp(a, "--temp-dev"))
+            o->temp_dev = v;
+        else if (robot && !strcmp(a, "--bt-peer"))
+            o->bt_peer = v;
+        else if (robot && !strcmp(a, "--wifi-peer"))
+            o->wifi_peer = v;
+        else if (!strcmp(a, "--wifi-iface"))
+            o->co.wifi_iface = v;
+        else if (!strcmp(a, "--wifi-link-script"))
+            o->wifi_link_script = v;
+        else if (!strcmp(a, "--wifi-link-minutes"))
+            o->wifi_link_minutes = atoi(v);
+        else if (!strcmp(a, "--wifi-measure-port"))
+            o->wifi_measure_port = atoi(v);
+        else if (!strcmp(a, "--ble-timing-psm"))
+            o->co.ble_timing_psm = (unsigned)strtoul(v, NULL, 0);
+        else if (!strcmp(a, "--ble-timing-interval-units"))
+            o->co.ble_timing_interval_units = (unsigned)atoi(v);
+        else if (!strcmp(a, "--lifi-tx-gpio"))
+            o->lifi_tx_gpio = atoi(v);
+        else if (!strcmp(a, "--lifi-rx-gpio"))
+            o->lifi_rx_gpio = atoi(v);
+        else
+            physical_options_usage(argv[0], robot);
+    }
+#ifdef HAVE_LIFI_TRANSPORT
+    if (lifi_configure(o->lifi_tx_gpio, o->lifi_rx_gpio,
+                       o->lifi_led_active_low))
+        physical_options_usage(argv[0], robot);
+#endif
+}
+
+// True when Auth's plan selects WIFI_RSSI for PROXIMITY, so the measurement
+// Wi-Fi link must be prepared, whatever the handshake transport.
+static int physical_plan_needs_wifi_link(const char* plan) {
+    rssi_config c;
+    return rssi_plan_config(plan, "WIFI_RSSI", &c) == 1;
+}
+
+// The measurement Wi-Fi link settings for WIFI_RSSI: the peer address and port
+// from the command line, and the ssid/password Auth provisions in the plan
+// (PROXIMITY -> WIFI_RSSI parameters), separately from the handshakeTransport.
+typedef struct {
+    char host[INET_ADDRSTRLEN];
+    int port;
+    char ssid[64];
+    char password[80];
+} wifi_measure_cfg;
+
+// Fills the WIFI_RSSI measurement settings: host/port from the given values,
+// ssid/password from the plan, where Auth provisions them per execution with no
+// fallback. @return 0 when ssid and password are both present, else -1 (the
+// caller must fail rather than run with stale or default credentials).
+static int physical_wifi_measure_parse(const char* challenge, const char* host,
+                                       int port, wifi_measure_cfg* out) {
+    memset(out, 0, sizeof(*out));
+    snprintf(out->host, sizeof(out->host), "%s", host ? host : "");
+    out->port = port;
+    // WIFI_RSSI is a PROXIMITY/MUTUAL method; its Auth-provisioned
+    // ssid/password live in the selected method's parameters in the
+    // verification plan.
+    plan_json j;
+    int params = -1;
+    if (plan_check(challenge, "PROXIMITY", "WIFI_RSSI", "MUTUAL", &j,
+                   &params) != 1 ||
+        params < 0)
+        return -1;
+    if (plan_json_name(&j, plan_json_field(&j, params, "ssid"), out->ssid,
+                       sizeof(out->ssid)) != 0 ||
+        plan_json_name(&j, plan_json_field(&j, params, "password"),
+                       out->password, sizeof(out->password)) != 0 ||
+        !out->ssid[0] || !out->password[0])
+        return -1;
+    return 0;
+}
+
+// How long each side waits for the other while a measurement link is set up:
+// the robot for the locker's ready signal, the locker for the robot to
+// connect.
+#define PHYS_MEASURE_LINK_WAIT_MS 60000u
+
+// AP-ready signal over the authenticated SST session (session-bound).
+#define PHYS_WIFI_READY_PREFIX {'W', 'R', 'D', 'Y'}
+
+// Closes the measurement socket.
+static void physical_wifi_measure_cleanup(physical_options* o) {
+    if (o->co.wifi_measure_sock >= 0) {
+        close(o->co.wifi_measure_sock);
+        o->co.wifi_measure_sock = -1;
+    }
+}
+
+// True when Auth's plan selects BLE_RSSI with its response-time check, so the
+// separate BLE L2CAP measurement link must be established before the check.
+// RSSI-only BLE_RSSI needs no measurement link.
+static int physical_plan_needs_ble_link(const char* plan) {
+    rssi_timing_config t;
+    return rssi_timing_plan_config(plan, "BLE_RSSI", &t) == 1 &&
+           t.mode != RSSI_TIMING_MODE_DISABLED;
+}
+
+// BLE-measurement-link coordination over the authenticated control session,
+// analogous to the Wi-Fi AP-ready handshake: the locker starts advertising and
+// accepting an LE L2CAP channel and signals the robot; the robot then connects
+// to the locker's LE address. The BLE link is kept separate from the
+// handshake/control transport, so a relay bridging it adds its forwarding delay
+// to the timing exchange. Establishing the link is not itself proximity or peer
+// authentication; only the authenticated timing exchange over it counts.
+#ifdef HAVE_BT_TRANSPORT
+#define PHYS_BLE_READY_PREFIX {'B', 'R', 'D', 'Y'}
+#endif
+
+// Closes the BLE measurement link.
+static void physical_ble_measure_cleanup(physical_options* o) {
+    if (o->co.ble_measure_sock >= 0) {
+        close(o->co.ble_measure_sock);
+        o->co.ble_measure_sock = -1;
+    }
+}
+
+// TCP and Bluetooth leave a real socket for secure messaging afterwards; the
+// IR, LiFi and ultrasound handshake adapters do not (yet).
+static int physical_options_has_socket(const physical_options* o) {
+    return !strcmp(o->comm_type, "tcp") || !strcmp(o->comm_type, "bluetooth");
+}
+
+// Test stand-in for the protected action: records that it would have
+// started; no motor, latch or other actuator is driven.
+static void simulated_action_start(void* action) {
+    SST_print_log(
+        "SIMULATED_ACTION_STARTED: action=%s (test callback, no actuator)",
+        (const char*)action);
+}
+
+// The last step before `action` starts: the action gate over every check
+// the key's plan requires, which starts the (simulated) action immediately on
+// ALLOW. Exits on DENY.
+static void physical_action_gate(const session_key_t* key, const char* action,
+                                 const action_evidence* evidence) {
+    if (action_gate_run(key, action, evidence, NULL, simulated_action_start,
+                        (void*)action, NULL) != GATE_ALLOW) {
+        SST_print_error_exit("%s denied by the action gate.", action);
+    }
+}
+
+#endif  // PHYSICAL_PRESENCE_OPTIONS_H
